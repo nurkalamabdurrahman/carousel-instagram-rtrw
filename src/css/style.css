@@ -1,0 +1,255 @@
+/* ==========================================================================
+   PixelDeck — UI/UX Design Guide v1.1 (Controlled Neo-Brutalism / Structured Anti-Design)
+   ========================================================================== */
+
+:root {
+  --bg-canvas: #121214;      /* Obsidian Ink */
+  --bg-surface: #1C1C20;     /* Charcoal Slate */
+  --bg-terminal: #0D0D0F;    /* Deep Terminal */
+  --bg-paper: #F2EFE9;       /* Warm Alabaster */
+  --accent-primary: #C8F135; /* Acid Lime */
+  --accent-secondary: #FF4D2D; /* Electric Vermilion */
+  --accent-amber: #F4D06F;   /* Warm Amber */
+  --accent-muted: #7A7A85;   /* Muted Slate */
+  --border-grid: #2E2E34;    /* Graphite Steel */
+  --text-light: #F7F6F2;     /* Off-White */
+  --text-dark: #121214;      /* Deep Ink */
+
+  --font-display: 'Syne', sans-serif;
+  --font-body: 'Plus Jakarta Sans', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  border-radius: 0px;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-light);
+  font-family: var(--font-body);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Workspace Shell */
+.pd-shell {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-canvas);
+}
+
+.pd-topbar {
+  height: 54px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-bottom: 1.5px solid var(--border-grid);
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pd-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.pd-left-panel {
+  width: 280px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-right: 1.5px solid var(--border-grid);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.pd-center-strip {
+  flex: 1;
+  background-color: var(--bg-canvas);
+  background-image: radial-gradient(var(--border-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  overflow-x: auto;
+  overflow-y: auto;
+  display: flex;
+  align-items: safe center;
+  padding: 28px 40px;
+  gap: 28px;
+}
+
+.pd-right-panel {
+  width: 300px;
+  flex-shrink: 0;
+  background: var(--bg-surface);
+  border-left: 1.5px solid var(--border-grid);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.pd-section {
+  padding: 12px 14px;
+  border-bottom: 1.5px solid var(--border-grid);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pd-section-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-primary);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pd-field-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--accent-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
+/* Exposed Grid Buttons & 0.1s steps(2) Micro-Interaction */
+.pd-btn {
+  border: 1.5px solid var(--border-grid);
+  background: var(--bg-terminal);
+  color: var(--text-light);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  transition: all 0.1s steps(2);
+  user-select: none;
+}
+
+.pd-btn:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  border-color: var(--accent-primary);
+  box-shadow: 4px 4px 0px var(--accent-primary);
+}
+
+.pd-btn:active:not(:disabled) {
+  transform: translate(0px, 0px);
+  box-shadow: none;
+}
+
+.pd-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pd-btn-primary {
+  background: var(--accent-primary);
+  color: var(--text-dark);
+  border: 1.5px solid var(--text-dark);
+  box-shadow: 4px 4px 0px var(--text-dark);
+}
+
+.pd-btn-primary:hover:not(:disabled) {
+  border-color: var(--text-light);
+  box-shadow: 4px 4px 0px var(--accent-secondary);
+}
+
+.pd-btn-active {
+  background: var(--accent-primary);
+  color: var(--text-dark);
+  border-color: var(--accent-primary);
+}
+
+.pd-btn-danger {
+  color: var(--accent-secondary);
+}
+
+.pd-btn-danger:hover:not(:disabled) {
+  border-color: var(--accent-secondary);
+  box-shadow: 4px 4px 0px var(--accent-secondary);
+}
+
+/* Inputs */
+.pd-input {
+  width: 100%;
+  background: var(--bg-terminal);
+  color: var(--text-light);
+  border: 1.5px solid var(--border-grid);
+  padding: 6px 8px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  outline: none;
+}
+
+.pd-input:focus {
+  border-color: var(--accent-primary);
+}
+
+/* Pixel Art Strict Nearest-Neighbor Rendering */
+.pixelated {
+  image-rendering: -moz-crisp-edges;
+  image-rendering: -webkit-crisp-edges;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Disable Font Ligatures Strictly for Code Blocks */
+.code-no-ligatures {
+  font-family: var(--font-mono);
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0, 'calt' 0;
+}
+
+/* Pill Exception Strictly for Decorative Stickers */
+.sticker-pill {
+  border-radius: 999px !important;
+}
+
+/* Crisp Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+  border-left: 1px solid var(--border-grid);
+  border-top: 1px solid var(--border-grid);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-grid);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--accent-primary);
+}
