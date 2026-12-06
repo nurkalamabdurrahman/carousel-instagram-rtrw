@@ -17,4 +17,4 @@ This project provides a lightweight web interface to compose, edit, and export m
 
 1. Clone or download the repository:
    ```bash
-   git clone [https://github.com/nurkalamabdurrahman/carousel-instagram-rtrw.git](https://github.com/nurkalamabdurrahman/carousel-instagram-rtrw.git)
+   git clone [https://github.com/nurkalamabdurrahman/carousel-instagram-rtrw.git]
