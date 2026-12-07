@@ -3789,9 +3789,11 @@ document.addEventListener('wheel', e => {
     strip.scrollLeft += e.deltaY || e.deltaX;
     return;
   }
-  e.preventDefault();
-  strip.scrollLeft += e.deltaX;
-  strip.scrollTop += e.deltaY;
+  const hasVertOverflow = strip.scrollHeight > strip.clientHeight + 2;
+  if (!hasVertOverflow && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+    e.preventDefault();
+    strip.scrollLeft += e.deltaY;
+  }
 }, { passive: false });
 
 // Keyboard Escape, Delete & Arrow Nudge
@@ -3856,7 +3858,12 @@ window.addEventListener('keyup', e => {
 });
 
 let resizeTimer = null;
+let lastViewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1280;
 window.addEventListener('resize', () => {
+  const tag = (document.activeElement?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (window.innerWidth === lastViewportWidth) return;
+  lastViewportWidth = window.innerWidth;
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
     if (isMobileViewport()) {
