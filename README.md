@@ -27,9 +27,22 @@ Open `index.html` in any modern web browser or serve via a local development ser
 
 ```text
 carousel-instagram-rtrw/
-├── index.html
-├── styles/
-└── scripts/
+├── document/
+│   ├── 01-spesifikasi/
+│   │   ├── prd_pixeldeck_instagram_carousel_generator.md
+│   │   └── ui_ux_design_guide_pixeldeck_structured_anti_design.md
+│   └── 02-materi-konten/
+│       └── materi_konten_visual_art_pixeldeck.md
+├── src/
+│   ├── css/
+│   │   └── style.css
+│   └── js/
+│       └── app.js
+├── template/
+│   ├── 01-integer-scaling/
+│   ├── 02-palet-hue-shifting/
+│   └── 03-siluet-outline-2d/
+└── index.html
 ```
 
 ## License

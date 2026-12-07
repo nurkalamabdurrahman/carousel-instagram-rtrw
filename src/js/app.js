@@ -633,6 +633,7 @@ const state = {
   snapToGrid: true,
   lockStaticLayout: true,
   zoom: getInitialResponsiveZoom(),
+  exportScale: 2, // 1 = 1080x1350, 2 = 2160x2700 Ultra HD
   canvasTool: 'select', // 'select' | 'hand'
   spacePanning: false,
   mobileTab: 'canvas',
@@ -1531,8 +1532,8 @@ function renderSlideElementHTML(el, slide, isSel) {
             const tokHtml = toks.length ? toks.map(t => `<span style="color:${SYNTAX_COLORS[t.type]};">${escapeHtml(t.text)}</span>`).join('') : ' ';
             return `
               <div style="display:flex;align-items:baseline;opacity:${op};background:${foc ? 'rgba(200,241,53,0.12)' : 'transparent'};border-left:3px solid ${foc ? '#C8F135' : 'transparent'};margin-left:-28px;padding-left:25px;padding-right:12px;">
-                ${el.showLineNumbers ? `<span class="code-no-ligatures" style="color:#7A7A85;font-size:${el.fontSize}px;line-height:1.45;margin-right:24px;min-width:32px;user-select:none;">${String(ln).padStart(2, '0')}</span>` : ''}
-                <span class="code-no-ligatures" style="font-size:${el.fontSize}px;line-height:1.45;white-space:pre;">${tokHtml}</span>
+                ${el.showLineNumbers ? `<span class="code-no-ligatures" style="color:#7A7A85;font-size:${el.fontSize}px;line-height:1.45;margin-right:24px;min-width:32px;flex-shrink:0;user-select:none;">${String(ln).padStart(2, '0')}</span>` : ''}
+                <span class="code-no-ligatures" style="font-size:${el.fontSize}px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;flex:1;min-width:0;">${tokHtml}</span>
               </div>
             `;
           }).join('')}
@@ -2653,25 +2654,63 @@ function loadImage(src) {
 
 function wrapCanvasLines(ctx, text, maxW) {
   const out = [];
+  const pushBrokenWord = word => {
+    let chunk = '';
+    for (const ch of word) {
+      if (ctx.measureText(chunk + ch).width > maxW && chunk) {
+        out.push(chunk);
+        chunk = ch;
+      } else {
+        chunk += ch;
+      }
+    }
+    return chunk;
+  };
   String(text || '').split('\n').forEach(p => {
     if (!p) { out.push(''); return; }
     let cur = '';
     p.split(' ').forEach(w => {
       const test = cur ? `${cur} ${w}` : w;
-      if (ctx.measureText(test).width > maxW && cur) { out.push(cur); cur = w; }
-      else cur = test;
+      if (ctx.measureText(test).width > maxW) {
+        if (cur) out.push(cur);
+        cur = ctx.measureText(w).width > maxW ? pushBrokenWord(w) : w;
+      } else {
+        cur = test;
+      }
     });
     if (cur) out.push(cur);
   });
   return out;
 }
 
+function wrapCanvasCodeTokens(ctx, tokens, maxW) {
+  const visualLines = [[]];
+  let curW = 0;
+  tokens.forEach(tok => {
+    for (const ch of tok.text) {
+      const cw = ctx.measureText(ch).width;
+      if (curW + cw > maxW && curW > 0) {
+        visualLines.push([]);
+        curW = 0;
+      }
+      const line = visualLines[visualLines.length - 1];
+      const prev = line[line.length - 1];
+      if (prev && prev.type === tok.type) prev.text += ch;
+      else line.push({ text: ch, type: tok.type });
+      curW += cw;
+    }
+  });
+  return visualLines;
+}
+
 async function renderSlideToPngBlob(slide, slideIdx, totalSlides) {
   await document.fonts.ready;
+  const exportScale = state.exportScale === 2 ? 2 : 1;
   const canvas = document.createElement('canvas');
-  canvas.width = CANVAS_W;
-  canvas.height = CANVAS_H;
+  canvas.width = CANVAS_W * exportScale;
+  canvas.height = CANVAS_H * exportScale;
   const ctx = canvas.getContext('2d');
+  ctx.scale(exportScale, exportScale);
   ctx.imageSmoothingEnabled = false;
 
   const pal = getSlidePalette(slide);
@@ -2711,21 +2750,21 @@ async function renderSlideToPngBlob(slide, slideIdx, totalSlides) {
     const stepNum = slide.stepNumber !== undefined ? slide.stepNumber : stepPos;
     ctx.font = '700 22px "JetBrains Mono", monospace';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = isDark ? '#C8F135' : '#121214';
+    ctx.fillStyle = isDark ? pal.accent : pal.fg;
     ctx.textAlign = 'left';
     ctx.fillText(`STEP ${String(stepNum).padStart(2, '0')}`, OUTER_PAD, 64);
-    ctx.fillStyle = isDark ? '#7A7A85' : '#55555E';
+    ctx.fillStyle = pal.mutedCol;
     ctx.textAlign = 'right';
     ctx.fillText(`${String(stepPos).padStart(2, '0')} / ${String(stepTotal).padStart(2, '0')}`, CANVAS_W - OUTER_PAD, 64);
     const bw = CANVAS_W - OUTER_PAD * 2;
-    ctx.fillStyle = isDark ? '#2E2E34' : '#D5D1C8';
+    ctx.fillStyle = isDark ? pal.borderCol : '#D5D1C8';
     ctx.fillRect(OUTER_PAD, 102, bw, 8);
-    ctx.fillStyle = isDark ? '#C8F135' : '#FF4D2D';
+    ctx.fillStyle = pal.accent;
     ctx.fillRect(OUTER_PAD, 102, Math.min(1, stepPos / stepTotal) * bw, 8);
   } else if (!slideHasFullHook(slide)) {
     ctx.font = '700 16px "JetBrains Mono", monospace';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = isDark ? '#7A7A85' : '#55555E';
+    ctx.fillStyle = pal.mutedCol;
     ctx.textAlign = 'left';
     ctx.fillText(state.title.toUpperCase(), OUTER_PAD, 52);
     ctx.textAlign = 'right';
@@ -2738,41 +2777,56 @@ async function renderSlideToPngBlob(slide, slideIdx, totalSlides) {
     ctx.stroke();
   }
 
-  // Measure exact Flex/Grid positions from a 1080x1350 off-screen staging container
+  // Measure exact Flex/Grid positions from a 1080x1350 off-screen staging container using getBoundingClientRect
   const flowRects = new Map();
   const stage = document.createElement('div');
-  stage.style.cssText = `position:fixed;left:-9999px;top:0;width:${CANVAS_W}px;height:${CANVAS_H}px;overflow:hidden;pointer-events:none;`;
+  stage.style.cssText = `position:fixed;left:-9999px;top:0;width:${CANVAS_W}px;height:${CANVAS_H}px;overflow:hidden;pointer-events:none;box-sizing:border-box;font-family:var(--font-body);`;
   stage.innerHTML = `<div style="${buildFlowContainerStyle(slide)}">${slide.elements.filter(e => e.type !== 'callout').map(e => renderSlideElementHTML(e, slide, false)).join('')}</div>`;
   document.body.appendChild(stage);
+  const stageRect = stage.getBoundingClientRect();
   stage.querySelectorAll('[data-flow-el]').forEach(node => {
     const id = node.getAttribute('data-flow-el');
+    const r = node.getBoundingClientRect();
     flowRects.set(id, {
-      x: node.offsetLeft,
-      y: node.offsetTop,
-      w: node.offsetWidth || 952,
-      h: node.offsetHeight || CANVAS_H
+      x: Math.round(r.left - stageRect.left),
+      y: Math.round(r.top - stageRect.top),
+      w: Math.round(r.width) || 952,
+      h: Math.round(r.height) || CANVAS_H
     });
   });
   document.body.removeChild(stage);
+
+  const cfg = slide.layoutConfig || { mode: 'flex-col', gap: 28, align: 'flex-start', justify: 'flex-start' };
+  const isFlowCol = cfg.mode === 'flex-col' && !slideHasFullHook(slide);
+  let flowCursorY = 0;
 
   for (const el of slide.elements) {
     if (!el.visible) continue;
     const rect = flowRects.get(el.id) || { x: el.x ?? 64, y: el.y ?? 150, w: el.width ?? 952, h: CANVAS_H };
     const rx = rect.x;
-    const ry = rect.y;
+    let ry = rect.y;
+    if (isFlowCol && el.type !== 'callout' && ry < flowCursorY) {
+      ry = flowCursorY;
+    }
     const rw = rect.w;
     const rh = rect.h;
+    let drawnH = rh;
 
     ctx.save();
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     if (el.type === 'text') {
       const ff = el.variant === 'display' ? '"Syne", sans-serif' : el.variant === 'mono' ? '"JetBrains Mono", monospace' : '"Plus Jakarta Sans", sans-serif';
       ctx.font = `${el.variant === 'display' ? 800 : 500} ${el.fontSize}px ${ff}`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = el.variant === 'display' ? '-0.03em' : '0px';
       ctx.fillStyle = el.color;
       ctx.textAlign = el.align;
       const lh = el.fontSize * (el.variant === 'display' ? 1.05 : 1.5);
       const ax = el.align === 'center' ? rx + rw / 2 : el.align === 'right' ? rx + rw : rx;
-      wrapCanvasLines(ctx, el.content, rw).forEach((ln, i) => ctx.fillText(ln, ax, ry + i * lh));
+      const wrapped = wrapCanvasLines(ctx, el.content, rw);
+      wrapped.forEach((ln, i) => ctx.fillText(ln, ax, ry + i * lh));
+      drawnH = Math.max(lh, wrapped.length * lh);
     } else if (el.type === 'pixelart') {
       const asset = state.assets.find(a => a.id === el.assetId);
       if (asset) {
@@ -2783,28 +2837,51 @@ async function renderSlideToPngBlob(slide, slideIdx, totalSlides) {
         const sh = el.cropRect ? el.cropRect.h : asset.height;
         const dw = sw * el.scale;
         const dh = sh * el.scale;
-        if (el.borderFrame) { ctx.fillStyle = isDark ? '#C8F135' : '#121214'; ctx.fillRect(rx + 4, ry + 4, dw, dh); }
+        if (el.borderFrame) { ctx.fillStyle = isDark ? pal.accent : '#121214'; ctx.fillRect(rx + 4, ry + 4, dw, dh); }
         ctx.fillStyle = '#0D0D0F';
         ctx.fillRect(rx, ry, dw, dh);
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(img, sx, sy, sw, sh, rx, ry, dw, dh);
         if (el.borderFrame) { ctx.strokeStyle = borderCol; ctx.lineWidth = 2; ctx.strokeRect(rx, ry, dw, dh); }
-        if (el.label) { ctx.font = '700 18px "JetBrains Mono", monospace'; ctx.fillStyle = isDark ? '#C8F135' : '#121214'; ctx.fillText(el.label, rx, ry + dh + 10); }
+        if (el.label) {
+          ctx.font = '700 18px "JetBrains Mono", monospace';
+          ctx.fillStyle = isDark ? pal.accent : '#121214';
+          ctx.textAlign = 'left';
+          ctx.fillText(el.label, rx, ry + dh + 10);
+          drawnH = dh + 32;
+        } else {
+          drawnH = dh;
+        }
       }
     } else if (el.type === 'code') {
-      const lines = el.code.split('\n');
+      const rawLines = el.code.split('\n');
       const lh = el.fontSize * 1.45;
-      const totH = 44 + 56 + lines.length * lh;
+      const codeXStart = 28 + (el.showLineNumbers ? 56 : 0);
+      const maxCodeW = Math.max(120, rw - codeXStart - 28);
+      ctx.font = `400 ${el.fontSize}px "JetBrains Mono", monospace`;
+      const visualRows = [];
+      rawLines.forEach((lt, idx) => {
+        const ln = idx + 1;
+        const wrapped = wrapCanvasCodeTokens(ctx, tokenizeLine(lt, el.language), maxCodeW);
+        wrapped.forEach((tokLine, subIdx) => {
+          visualRows.push({ ln: subIdx === 0 ? ln : null, logicalLn: ln, toks: tokLine });
+        });
+      });
+
+      const totH = 44 + 56 + visualRows.length * lh;
       ctx.fillStyle = el.onLightSurface ? '#121214' : '#C8F135';
       ctx.fillRect(rx + 4, ry + 4, rw, totH);
       ctx.fillStyle = '#0D0D0F';
       ctx.fillRect(rx, ry, rw, totH);
+      ctx.strokeStyle = '#2E2E34'; ctx.lineWidth = 1.5; ctx.strokeRect(rx, ry, rw, totH);
       ctx.fillStyle = '#1C1C20';
       ctx.fillRect(rx, ry, rw, 44);
       ctx.font = '500 18px "JetBrains Mono", monospace';
       ctx.fillStyle = '#F7F6F2';
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(el.filename, rx + 18, ry + 22);
+      drawnH = totH;
       const badge = LANG_LABELS[el.language] || 'CODE';
       ctx.font = '700 15px "JetBrains Mono", monospace';
       const bw = ctx.measureText(badge).width + 20;
@@ -2816,17 +2893,22 @@ async function renderSlideToPngBlob(slide, slideIdx, totalSlides) {
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       const hasF = (el.focusedLines || []).length > 0;
-      lines.forEach((lt, idx) => {
-        const ln = idx + 1;
+      visualRows.forEach((row, idx) => {
         const ly = ry + 44 + 28 + idx * lh;
-        const foc = (el.focusedLines || []).includes(ln);
+        const foc = (el.focusedLines || []).includes(row.logicalLn);
         ctx.save();
         ctx.globalAlpha = hasF ? (foc ? 1 : 0.35) : 1;
         if (foc) { ctx.fillStyle = 'rgba(200,241,53,0.12)'; ctx.fillRect(rx, ly - 2, rw, lh); ctx.fillStyle = '#C8F135'; ctx.fillRect(rx, ly - 2, 3, lh); }
         let cx = rx + 28;
         ctx.font = `400 ${el.fontSize}px "JetBrains Mono", monospace`;
-        if (el.showLineNumbers) { ctx.fillStyle = '#7A7A85'; ctx.fillText(String(ln).padStart(2, '0'), cx, ly); cx += 56; }
-        tokenizeLine(lt, el.language).forEach(t => { ctx.fillStyle = SYNTAX_COLORS[t.type]; ctx.fillText(t.text, cx, ly); cx += ctx.measureText(t.text).width; });
+        if (el.showLineNumbers) {
+          if (row.ln !== null) {
+            ctx.fillStyle = '#7A7A85';
+            ctx.fillText(String(row.ln).padStart(2, '0'), cx, ly);
+          }
+          cx += 56;
+        }
+        row.toks.forEach(t => { ctx.fillStyle = SYNTAX_COLORS[t.type]; ctx.fillText(t.text, cx, ly); cx += ctx.measureText(t.text).width; });
         ctx.restore();
       });
     } else if (el.type === 'sticker') {
@@ -2862,8 +2944,11 @@ async function renderSlideToPngBlob(slide, slideIdx, totalSlides) {
       ctx.fillStyle = '#F7F6F2'; lns.forEach((l, i) => ctx.fillText(l, el.x + 18, el.y + 14 + i * 32));
     } else if (el.type === 'swatch') {
       const h = 56 + el.colors.slice(0, 5).length * 64;
-      ctx.fillStyle = isDark ? '#C8F135' : '#121214'; ctx.fillRect(rx + 4, ry + 4, 380, h);
-      ctx.fillStyle = isDark ? '#1C1C20' : '#FFFFFF'; ctx.fillRect(rx, ry, 380, h);
+      drawnH = h;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = isDark ? pal.accent : '#121214'; ctx.fillRect(rx + 4, ry + 4, 380, h);
+      ctx.fillStyle = pal.cardBg; ctx.fillRect(rx, ry, 380, h);
       ctx.strokeStyle = borderCol; ctx.lineWidth = 2; ctx.strokeRect(rx, ry, 380, h);
       ctx.font = '700 18px "JetBrains Mono", monospace'; ctx.fillStyle = fg; ctx.fillText(el.title, rx + 20, ry + 20);
       el.colors.slice(0, 5).forEach((hex, idx) => {
@@ -3139,25 +3224,61 @@ async function renderSlideToPngBlob(slide, slideIdx, totalSlides) {
         subLines.forEach((ln, idx) => ctx.fillText(ln, x0 + 34, cy + 30 + idx * (34 * 1.45)));
       }
     } else if (el.type === 'cta') {
-      const cardH = 420;
+      ctx.font = '800 64px "Syne", sans-serif';
+      const titleLines = wrapCanvasLines(ctx, el.gameTitle, rw - 96);
+      const titleH = titleLines.length * 68;
+      ctx.font = '700 24px "JetBrains Mono", monospace';
+      const metaRows = [
+        { k: 'GENRE:', v: el.genre },
+        { k: 'PLATFORM:', v: el.platform },
+        { k: 'STATUS:', v: el.releaseStatus }
+      ];
+      const btnH = 82;
+      const midStart = ry + 48 + titleH + 28;
+      const midH = 44 + metaRows.length * 38;
+      const btnY = midStart + midH + 28;
+      const cardH = (btnY + btnH + 48) - ry;
+
       ctx.fillStyle = '#121214'; ctx.fillRect(rx + 8, ry + 8, rw, cardH);
       ctx.fillStyle = '#F2EFE9'; ctx.fillRect(rx, ry, rw, cardH);
       ctx.strokeStyle = '#121214'; ctx.lineWidth = 2; ctx.strokeRect(rx, ry, rw, cardH);
+
       ctx.fillStyle = '#121214'; ctx.font = '800 64px "Syne", sans-serif';
-      wrapCanvasLines(ctx, el.gameTitle, rw - 96).forEach((l, i) => ctx.fillText(l, rx + 48, ry + 48 + i * 68));
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '-0.03em';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      titleLines.forEach((l, i) => ctx.fillText(l, rx + 48, ry + 48 + i * 68));
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+
+      ctx.strokeStyle = '#121214'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(rx + 48, midStart); ctx.lineTo(rx + rw - 48, midStart); ctx.stroke();
       ctx.font = '700 24px "JetBrains Mono", monospace';
-      ctx.fillStyle = '#FF4D2D'; ctx.fillText(`GENRE: ${el.genre}`, rx + 48, ry + 180);
-      ctx.fillStyle = '#121214'; ctx.fillText(`PLATFORM: ${el.platform}`, rx + 48, ry + 220);
-      ctx.fillText(`STATUS: ${el.releaseStatus}`, rx + 48, ry + 260);
-      ctx.fillStyle = '#C8F135'; ctx.fillRect(rx + 48, ry + 320, rw - 96, 68);
-      ctx.strokeRect(rx + 48, ry + 320, rw - 96, 68);
-      ctx.fillStyle = '#121214'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(`→ ${el.ctaText}`, rx + rw / 2, ry + 354);
+      metaRows.forEach((row, i) => {
+        const my = midStart + 22 + i * 38;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FF4D2D';
+        ctx.fillText(row.k, rx + 48, my);
+        const kw = ctx.measureText(row.k + ' ').width;
+        ctx.fillStyle = '#121214';
+        ctx.fillText(String(row.v || ''), rx + 48 + kw, my);
+      });
+      ctx.beginPath(); ctx.moveTo(rx + 48, midStart + midH); ctx.lineTo(rx + rw - 48, midStart + midH); ctx.stroke();
+
+      ctx.fillStyle = '#121214'; ctx.fillRect(rx + 52, btnY + 4, rw - 96, btnH);
+      ctx.fillStyle = '#C8F135'; ctx.fillRect(rx + 48, btnY, rw - 96, btnH);
+      ctx.strokeStyle = '#121214'; ctx.lineWidth = 2; ctx.strokeRect(rx + 48, btnY, rw - 96, btnH);
+      ctx.fillStyle = '#121214'; ctx.font = '700 28px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(`→ ${el.ctaText}`, rx + rw / 2, btnY + btnH / 2);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      drawnH = cardH;
     }
     ctx.restore();
+    if (isFlowCol && el.type !== 'callout') {
+      flowCursorY = Math.max(flowCursorY, ry + drawnH + (Number(cfg.gap) || 24));
+    }
   }
 
-  return new Promise(res => canvas.toBlob(res, 'image/png'));
+  return new Promise(res => canvas.toBlob(res, 'image/png', 1.0));
 }
 
 async function exportZip() {
@@ -3613,6 +3734,7 @@ function render() {
           <button class="pd-btn" onclick="state.showPaletteModal=true;render();">PALETTE</button>
           <button class="pd-btn" onclick="addSlide()">+ SLIDE</button>
           <button class="pd-btn" onclick="downloadCurrentDeckMd()" title="Download format konten deck aktif (.md)">UNDUH .MD</button>
+          <button class="pd-btn ${state.exportScale === 2 ? 'pd-btn-active' : ''}" onclick="state.exportScale=state.exportScale===2?1:2;render();" title="Kualitas Export PNG: 2x Ultra HD (2160x2700) atau 1x Standard (1080x1350)">${state.exportScale === 2 ? 'HD 2×' : 'STD 1×'}</button>
           <button class="pd-btn pd-btn-primary" ${state.isExporting ? 'disabled' : ''} onclick="exportZip()">${state.isExporting ? 'RENDERING...' : 'EXPORT ZIP'}</button>
         </div>
       </header>
@@ -3628,6 +3750,7 @@ function render() {
               <button class="pd-btn" onclick="state.mobileMenuOpen=false;state.showPaletteModal=true;render();">PALETTE</button>
               <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.mobileMenuOpen=false;state.showPackModal=true;render();">PACK ART</button>
               <button class="pd-btn" onclick="state.mobileMenuOpen=false;downloadCurrentDeckMd();">UNDUH .MD</button>
+              <button class="pd-btn ${state.exportScale === 2 ? 'pd-btn-active' : ''}" onclick="state.exportScale=state.exportScale===2?1:2;render();">${state.exportScale === 2 ? 'EXPORT: HD 2×' : 'EXPORT: STD 1×'}</button>
             </div>
           </div>
         </div>
