@@ -3739,7 +3739,7 @@ function render() {
           ${renderCenterStripHTML()}
         </main>
 
-        ${!isMobileViewport() || state.mobileTab === 'canvas' ? `
+        ${!isMobileViewport() ? `
           <div class="pd-figma-hud" aria-label="Alat Kanvas Figma">
             <button class="pd-btn ${state.canvasTool === 'select' ? 'pd-btn-active' : ''}" onclick="state.canvasTool='select';render();" title="Select Tool (V)">[V] SELECT</button>
             <button class="pd-btn ${state.canvasTool === 'hand' ? 'pd-btn-active' : ''}" onclick="state.canvasTool='hand';render();" title="Hand / Pan Tool (H atau tahan Space)">[H] HAND</button>
