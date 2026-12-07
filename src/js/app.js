@@ -625,28 +625,111 @@ function fitZoomToScreen() {
   renderCenterStripOnly();
 }
 
+const DRAFT_STORAGE_KEY = 'pixeldeck_temp_draft_v1';
+const DRAFT_TTL_MS = 60 * 60 * 1000; // 1 jam
+
+function loadTempDraft() {
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.expiresAt || Date.now() >= parsed.expiresAt) {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      return null;
+    }
+    if (!Array.isArray(parsed.slides) || !parsed.slides.length) return null;
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+let draftSaveTimer = null;
+function saveTempDraftNow() {
+  try {
+    const existing = loadTempDraft();
+    const expiresAt = existing?.expiresAt || (Date.now() + DRAFT_TTL_MS);
+    state.draftExpiresAt = expiresAt;
+    const payload = {
+      savedAt: Date.now(),
+      expiresAt,
+      title: state.title,
+      captionText: state.captionText,
+      captionOptions: state.captionOptions,
+      exportScale: state.exportScale,
+      selectedSlideId: state.selectedSlideId,
+      slides: state.slides
+    };
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+  } catch (_) {}
+}
+
+function scheduleTempDraftSave() {
+  clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(saveTempDraftNow, 350);
+}
+
+function clearTempDraft() {
+  try { localStorage.removeItem(DRAFT_STORAGE_KEY); } catch (_) {}
+  state.draftExpiresAt = null;
+  state.slides = buildTemplateSlides(state.layoutMode, state.assets);
+  state.selectedSlideId = state.slides[0].id;
+  state.selectedElementId = null;
+  render();
+}
+
+function getDraftRemainingMinutes() {
+  if (!state.draftExpiresAt) return 60;
+  return Math.max(0, Math.ceil((state.draftExpiresAt - Date.now()) / 60000));
+}
+
+function shouldShowWelcomeGuide() {
+  try {
+    return localStorage.getItem('pixeldeck_hide_welcome_guide') !== '1';
+  } catch (_) {
+    return true;
+  }
+}
+
+function toggleHideWelcomeGuide(checked) {
+  try {
+    if (checked) localStorage.setItem('pixeldeck_hide_welcome_guide', '1');
+    else localStorage.removeItem('pixeldeck_hide_welcome_guide');
+  } catch (_) {}
+}
+
+  const restoredDraft = loadTempDraft();
+
 const state = {
-  title: 'Black Knight Devlog #12',
+  title: restoredDraft?.title || 'Black Knight Devlog #12',
   layoutMode: 'showcase',
   showSafeZone: false,
   globalPixelGrid: false,
   snapToGrid: true,
   lockStaticLayout: true,
   zoom: getInitialResponsiveZoom(),
-  exportScale: 2, // 1 = 1080x1350, 2 = 2160x2700 Ultra HD
+  exportScale: restoredDraft?.exportScale === 1 ? 1 : 2, // 1 = 1080x1350, 2 = 2160x2700 Ultra HD
   canvasTool: 'select', // 'select' | 'hand'
   spacePanning: false,
   mobileTab: 'canvas',
   mobileMenuOpen: false,
   isExporting: false,
   assets: INITIAL_ASSETS,
-  slides: INITIAL_SLIDES,
-  selectedSlideId: INITIAL_SLIDES[0].id,
+  slides: restoredDraft?.slides || INITIAL_SLIDES,
+  selectedSlideId: (restoredDraft?.slides || INITIAL_SLIDES).some(s => s.id === restoredDraft?.selectedSlideId)
+    ? restoredDraft.selectedSlideId
+    : (restoredDraft?.slides || INITIAL_SLIDES)[0].id,
   selectedElementId: null,
   cropper: null, // { assetId, elementId }
   showSlideModal: false,
   showPackModal: false,
   showPaletteModal: false,
+  showCaptionModal: false,
+  showGuideModal: shouldShowWelcomeGuide(),
+  captionText: restoredDraft?.captionText || '',
+  captionOptions: Array.isArray(restoredDraft?.captionOptions) ? restoredDraft.captionOptions : [],
+  captionCopied: false,
+  draftExpiresAt: restoredDraft?.expiresAt || null,
   deckPaletteCustom: {
     theme: 'dark',
     bg: '#121214',
@@ -686,7 +769,16 @@ function switchLayoutMode(mode) {
 function selectSlide(slideId, elementId = null) {
   state.selectedSlideId = slideId;
   state.selectedElementId = elementId;
+  state.mobileMenuOpen = false;
   render();
+  const strip = document.getElementById('pd-center-strip');
+  if (strip && isMobileViewport()) strip.scrollTop = 0;
+}
+
+function navigateSlide(delta) {
+  const idx = getSelectedSlideIndex();
+  const next = Math.max(0, Math.min(state.slides.length - 1, idx + delta));
+  if (state.slides[next]) selectSlide(state.slides[next].id, null);
 }
 
 function addSlide() {
@@ -1695,15 +1787,17 @@ function renderSlideElementHTML(el, slide, isSel) {
       `;
     }
   } else if (el.type === 'cta') {
+    const ctaCol = getCtaColors(el, slide);
+    const rows = getCtaRows(el);
     inner = `
-      <div style="width:100%;background:#F2EFE9;color:#121214;border:2px solid #121214;box-shadow:8px 8px 0px #121214;padding:48px;display:flex;flex-direction:column;gap:28px;position:relative;">
-        <div style="font-family:var(--font-display);font-size:64px;font-weight:800;line-height:1.05;letter-spacing:-0.03em;">${escapeHtml(el.gameTitle)}</div>
-        <div style="border-top:2px solid #121214;border-bottom:2px solid #121214;padding:22px 0;display:flex;flex-direction:column;gap:14px;font-family:var(--font-mono);font-size:24px;">
-          <div><strong style="color:#FF4D2D;">GENRE:</strong> ${escapeHtml(el.genre)}</div>
-          <div><strong style="color:#FF4D2D;">PLATFORM:</strong> ${escapeHtml(el.platform)}</div>
-          <div><strong style="color:#FF4D2D;">STATUS:</strong> ${escapeHtml(el.releaseStatus)}</div>
-        </div>
-        <div style="background:#C8F135;color:#121214;border:2px solid #121214;box-shadow:4px 4px 0px #121214;padding:22px 32px;font-family:var(--font-mono);font-size:28px;font-weight:700;text-align:center;">→ ${escapeHtml(el.ctaText)}</div>
+      <div style="width:100%;background:${ctaCol.cardBg};color:${ctaCol.textColor};border:2px solid ${ctaCol.borderColor};box-shadow:8px 8px 0px ${ctaCol.shadowColor};padding:48px;display:flex;flex-direction:column;gap:28px;position:relative;">
+        <div style="font-family:var(--font-display);font-size:64px;font-weight:800;line-height:1.05;letter-spacing:-0.03em;color:${ctaCol.textColor};">${escapeHtml(el.gameTitle)}</div>
+        ${rows.length ? `
+          <div style="border-top:2px solid ${ctaCol.borderColor};border-bottom:2px solid ${ctaCol.borderColor};padding:22px 0;display:flex;flex-direction:column;gap:14px;font-family:var(--font-mono);font-size:24px;">
+            ${rows.map(r => `<div><strong style="color:${ctaCol.labelColor};">${escapeHtml(r.label)}</strong> ${escapeHtml(r.value)}</div>`).join('')}
+          </div>
+        ` : ''}
+        <div style="background:${ctaCol.btnBg};color:${ctaCol.btnText};border:2px solid ${ctaCol.borderColor};box-shadow:4px 4px 0px ${ctaCol.shadowColor};padding:22px 32px;font-family:var(--font-mono);font-size:28px;font-weight:700;text-align:center;">→ ${escapeHtml(el.ctaText)}</div>
         ${isSel ? `<div onmousedown="startWidthResize(event, '${slide.id}', '${el.id}', 500, 952)" style="position:absolute;right:-12px;top:50%;transform:translateY(-50%);width:18px;height:44px;background:#C8F135;border:2px solid #121214;cursor:ew-resize;"></div>` : ''}
       </div>
     `;
@@ -2014,6 +2108,17 @@ const VISUAL_ART_PACKS = [
     theme: 'dark',
     hookStyle: 'editorial-split',
     desc: 'Membahas penyebab sprite 2D buram, integer scale lock (2x/4x/8x), dan shader nearest-neighbor.',
+    caption: 'Kenapa sprite pixel art sering terlihat buram di layar ponsel?\n\n1. Masalah Utama: Skala pecahan seperti 1.5x memaksa GPU mencampur piksel lewat filter bilinear.\n2. Integer Lock: Kunci pembesaran pada kelipatan bulat (2x, 4x, 8x) agar setiap piksel tetap tajam.\n3. Shader Snap: Bulatkan koordinat UV ke grid texel sebelum sampling di GLSL.\n\nSimpan postingan ini untuk referensi project 2D kamu.\nFollow @rtrwstudio untuk bedah visual art lainnya.\n\n#pixelart #visualart #gamedev #shader #rtrwstudio',
+    captionOptions: [
+      {
+        label: 'Edukasi',
+        text: 'Kenapa sprite pixel art sering terlihat buram di layar ponsel?\n\n1. Masalah Utama: Skala pecahan seperti 1.5x memaksa GPU mencampur piksel lewat filter bilinear.\n2. Integer Lock: Kunci pembesaran pada kelipatan bulat (2x, 4x, 8x) agar setiap piksel tetap tajam.\n3. Shader Snap: Bulatkan koordinat UV ke grid texel sebelum sampling di GLSL.\n\nSimpan postingan ini untuk referensi project 2D kamu.\nFollow @rtrwstudio untuk bedah visual art lainnya.\n\n#pixelart #visualart #gamedev #shader #rtrwstudio'
+      },
+      {
+        label: 'Singkat',
+        text: 'Rahasia sprite 2D tajam 100%: kunci integer scaling (2x, 4x, 8x) dan matikan filter linear di shader GLSL.\n\nFollow @rtrwstudio untuk tips pixel art lainnya.\n\n#pixelart #visualart #rtrwstudio'
+      }
+    ],
     buildSlides(assets) {
       const ts = Date.now();
       const knight = assets.find(a => a.name.toLowerCase().includes('knight')) || assets[0];
@@ -2136,6 +2241,17 @@ const VISUAL_ART_PACKS = [
     theme: 'paper',
     hookStyle: 'bento-hero',
     desc: 'Teknik hue shifting agar shading tidak terlihat kotor, kontras siluet, dan shader swap palet GLSL.',
+    caption: 'Shading pixel art terasa kusam? Coba teknik Hue Shifting:\n\n1. Jangan gelapkan warna memakai hitam murni — geser hue bayangan ke ungu/biru dingin dan highlight ke kuning hangat.\n2. Pisahkan nilai kontras karakter dari background yang rendah saturasi.\n3. Gunakan tekstur 1D LUT di GLSL untuk remapping palet otomatis.\n\nSimpan untuk referensi pewarnaan sprite kamu.\nFollow @rtrwstudio.\n\n#colortheory #pixelart #visualart #glsl #rtrwstudio',
+    captionOptions: [
+      {
+        label: 'Edukasi',
+        text: 'Shading pixel art terasa kusam? Coba teknik Hue Shifting:\n\n1. Jangan gelapkan warna memakai hitam murni — geser hue bayangan ke ungu/biru dingin dan highlight ke kuning hangat.\n2. Pisahkan nilai kontras karakter dari background yang rendah saturasi.\n3. Gunakan tekstur 1D LUT di GLSL untuk remapping palet otomatis.\n\nSimpan untuk referensi pewarnaan sprite kamu.\nFollow @rtrwstudio.\n\n#colortheory #pixelart #visualart #glsl #rtrwstudio'
+      },
+      {
+        label: 'Singkat',
+        text: 'Shading hidup anti kusam: geser hue bayangan ke dingin, highlight ke hangat, dan pisahkan kontras dari background.\n\nFollow @rtrwstudio.\n\n#colortheory #visualart #rtrwstudio'
+      }
+    ],
     buildSlides(assets) {
       const ts = Date.now();
       const knight = assets.find(a => a.name.toLowerCase().includes('knight')) || assets[0];
@@ -2240,6 +2356,17 @@ const VISUAL_ART_PACKS = [
     theme: 'dark',
     hookStyle: 'minimal-poster',
     desc: 'Tes siluet karakter, pembersihan jaggies / double pixel, tinted outline, dan shader outline 2D.',
+    caption: '3 prinsip desain karakter 2D agar siluet langsung terbaca:\n\n1. Silhouette Test: Uji sprite dengan warna solid gelap.\n2. Shader Outline 2D: Deteksi piksel transparan di sebelah piksel solid untuk outline 1px otomatis.\n3. Tinted Outline (Sel-Out): Sesuaikan warna garis tepi dengan warna material.\n\nFollow @rtrwstudio untuk bedah karakter & visual art lainnya.\n\n#characterdesign #pixelart #visualart #gamedev #rtrwstudio',
+    captionOptions: [
+      {
+        label: 'Edukasi',
+        text: '3 prinsip desain karakter 2D agar siluet langsung terbaca:\n\n1. Silhouette Test: Uji sprite dengan warna solid gelap.\n2. Shader Outline 2D: Deteksi piksel transparan di sebelah piksel solid untuk outline 1px otomatis.\n3. Tinted Outline (Sel-Out): Sesuaikan warna garis tepi dengan warna material.\n\nFollow @rtrwstudio untuk bedah karakter & visual art lainnya.\n\n#characterdesign #pixelart #visualart #gamedev #rtrwstudio'
+      },
+      {
+        label: 'Singkat',
+        text: 'Desain karakter 2D lebih mudah dibaca lewat tes siluet, shader outline 1px, dan tinted outline.\n\nFollow @rtrwstudio.\n\n#characterdesign #visualart #rtrwstudio'
+      }
+    ],
     buildSlides(assets) {
       const ts = Date.now();
       const knight = assets.find(a => a.name.toLowerCase().includes('knight')) || assets[0];
@@ -2348,6 +2475,9 @@ function loadVisualArtPack(packId) {
   const newSlides = pack.buildSlides(state.assets);
   state.title = pack.title;
   state.slides = newSlides;
+  state.captionOptions = Array.isArray(pack.captionOptions) ? pack.captionOptions : [];
+  state.captionText = pack.caption || state.captionOptions[0]?.text || '';
+  state.captionCopied = false;
   state.selectedSlideId = newSlides[0].id;
   state.selectedElementId = null;
   state.showPackModal = false;
@@ -2373,89 +2503,79 @@ function downloadTextFile(filename, content, mimeType = 'text/plain;charset=utf-
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function buildDeckMarkdown(title, slides) {
-  const lines = [
-    `# ${title || 'PixelDeck Carousel'}`,
-    '',
-    `- **Format Kanvas:** \`1080 × 1350 px\` (4:5 Instagram)`,
-    `- **Jumlah Slide:** ${slides.length} Slide`,
-    ''
-  ];
-
-  slides.forEach((slide, idx) => {
-    const num = String(idx + 1).padStart(2, '0');
-    const roleLabel = slide.role === 'step'
-      ? `Step ${String(slide.stepNumber || idx + 1).padStart(2, '0')} (\`step\`)`
-      : (slide.role || 'editorial');
-    const themeLabel = slide.theme === 'paper' ? 'Warm Alabaster (#F2EFE9)' : 'Obsidian Dark (#121214)';
-    lines.push(`---`, '', `## Slide ${num} — ${slide.name || `slide-${num}`}`, `- **Tema:** ${themeLabel} | **Role:** ${roleLabel}`, '');
-
-    (slide.elements || []).filter(e => e.visible !== false).forEach(el => {
-      if (el.type === 'hook') {
-        lines.push(
-          `### Hook (\`${el.style || 'editorial-split'}\`)`,
-          `- **Badge:** \`${el.badge || ''}\``,
-          `- **Meta:** \`${el.meta || ''}\``,
-          `- **Headline:** \`${el.headline || ''}\``,
-          `- **Accent Headline:** \`${el.accentHeadline || ''}\``,
-          `- **Subhook:** ${el.subhook || ''}`,
-          `- **CTA Cue:** \`${el.ctaCue || ''}\``,
-          ''
-        );
-      } else if (el.type === 'text') {
-        const tag = el.variant === 'mono' ? 'Label' : el.variant === 'display' ? 'Judul' : 'Isi';
-        lines.push(`- **${tag} (${el.variant}):** ${String(el.content || '').replace(/\n/g, ' \\n ')}`);
-      } else if (el.type === 'code') {
-        const foc = (el.focusedLines || []).length ? ` • Focus baris ${el.focusedLines.join(', ')}` : '';
-        lines.push(
-          '',
-          `**Code Block (\`${el.filename || 'snippet'}\` • \`${el.language || 'code'}\`${foc}):**`,
-          `\`\`\`${el.language || ''}`,
-          el.code || '',
-          `\`\`\``,
-          ''
-        );
-      } else if (el.type === 'swatch') {
-        lines.push(`- **Color Swatch (\`${el.title || 'PALETTE'}\`):** ${(el.colors || []).map(c => `\`${c}\``).join(', ')}`);
-      } else if (el.type === 'pixelart') {
-        lines.push(`- **Pixel Art:** \`${el.name || 'sprite'}\` (Scale \`${el.scale || 1}x\`${el.label ? ` • Label: \`${el.label}\`` : ''})`);
-      } else if (el.type === 'sticker') {
-        lines.push(`- **Sticker:** \`${el.text || ''}\``);
-      } else if (el.type === 'callout') {
-        lines.push(`- **Callout:** ${el.label || ''}`);
-      } else if (el.type === 'cta') {
-        lines.push(
-          `### CTA Penutup`,
-          `- **Judul Studio:** \`${el.gameTitle || ''}\``,
-          `- **Genre:** \`${el.genre || ''}\``,
-          `- **Platform:** \`${el.platform || ''}\``,
-          `- **Status:** \`${el.releaseStatus || ''}\``,
-          `- **Tombol CTA:** \`${el.ctaText || ''}\``,
-          ''
-        );
-      }
-    });
-    lines.push('');
-  });
-
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n');
-}
-
-function downloadCurrentDeckMd() {
-  const md = buildDeckMarkdown(state.title, state.slides);
-  downloadTextFile(`${slugifyFilename(state.title)}-konten.md`, md, 'text/markdown;charset=utf-8');
+function getDeckJsonPayload() {
+  const options = Array.isArray(state.captionOptions) && state.captionOptions.length
+    ? state.captionOptions
+    : (state.captionText ? [{ label: 'Utama', text: state.captionText }] : []);
+  return {
+    title: state.title,
+    caption: state.captionText || options[0]?.text || '',
+    captionOptions: options,
+    slides: state.slides
+  };
 }
 
 function downloadCurrentDeckJson() {
-  const payload = JSON.stringify({ title: state.title, slides: state.slides }, null, 2);
+  const payload = JSON.stringify(getDeckJsonPayload(), null, 2);
   downloadTextFile(`${slugifyFilename(state.title)}-format.json`, payload, 'application/json;charset=utf-8');
 }
 
-function downloadPackMd(packId) {
-  const pack = VISUAL_ART_PACKS.find(p => p.id === packId);
-  if (!pack) return;
-  const md = buildDeckMarkdown(pack.title, pack.buildSlides(state.assets));
-  downloadTextFile(`${slugifyFilename(pack.title)}-konten.md`, md, 'text/markdown;charset=utf-8');
+function applyDeckJsonObject(parsed) {
+  if (!parsed || !Array.isArray(parsed.slides) || !parsed.slides.length) {
+    alert('Format JSON tidak valid: properti slides kosong.');
+    return false;
+  }
+  const ts = Date.now();
+  const defaultAssetId = state.assets[0]?.id;
+  const sanitizedSlides = parsed.slides.map((s, sIdx) => ({
+    id: s.id || `slide-imp-${ts}-${sIdx}`,
+    name: s.name || `${String(sIdx + 1).padStart(2, '0')}-slide`,
+    theme: s.theme === 'paper' ? 'paper' : 'dark',
+    role: s.role || 'editorial',
+    stepNumber: s.stepNumber,
+    palette: s.palette,
+    panoramic: s.panoramic && state.assets.some(a => a.id === s.panoramic.assetId) ? s.panoramic : undefined,
+    layoutConfig: s.layoutConfig || { mode: 'flex-col', gap: 28, align: 'flex-start', justify: 'flex-start' },
+    elements: Array.isArray(s.elements) ? s.elements.map((e, eIdx) => {
+      const item = { ...e, id: e.id || `el-imp-${ts}-${sIdx}-${eIdx}`, visible: e.visible !== false };
+      if (item.type === 'pixelart' && !state.assets.some(a => a.id === item.assetId) && defaultAssetId) {
+        item.assetId = defaultAssetId;
+      }
+      if (item.type === 'cta') {
+        item.gameTitle = item.gameTitle || 'RTRW STUDIO';
+        item.platform = item.platform || 'Instagram @rtrwstudio';
+        item.ctaText = item.ctaText || 'FOLLOW @RTRWSTUDIO';
+      }
+      return item;
+    }) : []
+  }));
+  const rawOpts = Array.isArray(parsed.captionOptions)
+    ? parsed.captionOptions
+    : Array.isArray(parsed.captions)
+      ? parsed.captions
+      : [];
+  const normalizedOpts = rawOpts
+    .map((opt, idx) => typeof opt === 'string'
+      ? { label: `Opsi ${idx + 1}`, text: opt }
+      : { label: String(opt?.label || `Opsi ${idx + 1}`), text: String(opt?.text || '') })
+    .filter(o => o.text.trim() !== '');
+
+  if (parsed.title) state.title = String(parsed.title);
+  state.captionOptions = normalizedOpts;
+  if (typeof parsed.caption === 'string') {
+    state.captionText = parsed.caption;
+  } else if (normalizedOpts.length) {
+    state.captionText = normalizedOpts[0].text;
+  } else {
+    state.captionText = '';
+  }
+  state.captionCopied = false;
+  state.slides = sanitizedSlides;
+  state.selectedSlideId = sanitizedSlides[0].id;
+  state.selectedElementId = null;
+  state.showPackModal = false;
+  render();
+  return true;
 }
 
 function importDeckJsonFile(file) {
@@ -2463,40 +2583,9 @@ function importDeckJsonFile(file) {
   const reader = new FileReader();
   reader.onload = () => {
     try {
-      const parsed = JSON.parse(String(reader.result || '{}'));
-      if (!Array.isArray(parsed.slides) || !parsed.slides.length) {
-        alert('Format JSON tidak valid: properti slides kosong.');
-        return;
-      }
-      const ts = Date.now();
-      const defaultAssetId = state.assets[0]?.id;
-      const sanitizedSlides = parsed.slides.map((s, sIdx) => ({
-        id: s.id || `slide-imp-${ts}-${sIdx}`,
-        name: s.name || `${String(sIdx + 1).padStart(2, '0')}-slide`,
-        theme: s.theme === 'paper' ? 'paper' : 'dark',
-        role: s.role || 'editorial',
-        stepNumber: s.stepNumber,
-        panoramic: s.panoramic && state.assets.some(a => a.id === s.panoramic.assetId) ? s.panoramic : undefined,
-        layoutConfig: s.layoutConfig || { mode: 'flex-col', gap: 28, align: 'flex-start', justify: 'flex-start' },
-        elements: Array.isArray(s.elements) ? s.elements.map((e, eIdx) => {
-          const item = { ...e, id: e.id || `el-imp-${ts}-${sIdx}-${eIdx}`, visible: e.visible !== false };
-          if (item.type === 'pixelart' && !state.assets.some(a => a.id === item.assetId) && defaultAssetId) {
-            item.assetId = defaultAssetId;
-          }
-          if (item.type === 'cta') {
-            item.gameTitle = item.gameTitle || 'RTRW STUDIO';
-            item.platform = item.platform || 'Instagram @rtrwstudio';
-            item.ctaText = item.ctaText || 'FOLLOW @RTRWSTUDIO';
-          }
-          return item;
-        }) : []
-      }));
-      if (parsed.title) state.title = String(parsed.title);
-      state.slides = sanitizedSlides;
-      state.selectedSlideId = sanitizedSlides[0].id;
-      state.selectedElementId = null;
-      state.showPackModal = false;
-      render();
+      const cleaned = String(reader.result || '{}').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
+      applyDeckJsonObject(parsed);
     } catch (err) {
       alert(`Gagal membaca file format JSON: ${err.message}`);
     }
@@ -2528,7 +2617,6 @@ function renderPackModalHTML() {
                 <div style="font-family:var(--font-body);font-size:12px;color:#CBD5E1;line-height:1.45;">${escapeHtml(p.desc)}</div>
               </div>
               <div style="display:flex;gap:6px;flex-shrink:0;">
-                <button class="pd-btn" style="padding:10px 10px;" onclick="downloadPackMd('${p.id}')" title="Download format konten (.md)">⬇ .MD</button>
                 <button class="pd-btn pd-btn-primary" style="padding:10px 14px;" onclick="loadVisualArtPack('${p.id}')">MUAT DECK</button>
               </div>
             </div>
@@ -2536,9 +2624,8 @@ function renderPackModalHTML() {
         </div>
         <div style="padding:12px 18px;background:#0D0D0F;border-top:1.5px solid #2E2E34;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="pd-btn" onclick="downloadCurrentDeckMd()">⬇ DECK AKTIF (.MD)</button>
-            <button class="pd-btn" onclick="downloadCurrentDeckJson()">⬇ FORMAT (.JSON)</button>
-            <label class="pd-btn" style="cursor:pointer;">⬆ MUAT .JSON<input type="file" accept=".json,application/json" style="display:none;" onchange="importDeckJsonFile(this.files[0]);this.value='';" /></label>
+            <button class="pd-btn" onclick="downloadCurrentDeckJson()">UNDUH FORMAT (.JSON)</button>
+            <label class="pd-btn" style="cursor:pointer;">MUAT .JSON<input type="file" accept=".json,application/json" style="display:none;" onchange="importDeckJsonFile(this.files[0]);this.value='';" /></label>
           </div>
           <button class="pd-btn" onclick="state.showPackModal=false;render();">TUTUP</button>
         </div>
@@ -2624,6 +2711,181 @@ function renderPaletteModalHTML() {
         <div style="padding:12px 18px;background:#0D0D0F;border-top:1.5px solid #2E2E34;display:flex;justify-content:space-between;align-items:center;">
           <span style="font-family:var(--font-mono);font-size:10px;color:#7A7A85;">Mengubah warna latar, judul, isi, label, callout, stiker, dan swatch di seluruh slide.</span>
           <button class="pd-btn" onclick="state.showPaletteModal=false;render();">TUTUP</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function getCtaColors(el, slide) {
+  const pal = getSlidePalette(slide);
+  const isDark = !slide || slide.theme === 'dark';
+  return {
+    cardBg: el.cardBg || (isDark ? pal.cardBg : '#F2EFE9'),
+    textColor: el.textColor || pal.fg,
+    borderColor: el.borderColor || (isDark ? pal.accent : '#121214'),
+    shadowColor: isDark ? '#0D0D0F' : '#121214',
+    labelColor: el.labelColor || pal.secondary,
+    btnBg: el.btnBg || pal.accent,
+    btnText: el.btnText || pal.accentFg
+  };
+}
+
+function getCtaRows(el) {
+  const rows = [
+    { label: el.genreLabel !== undefined ? el.genreLabel : 'GENRE:', value: el.genre },
+    { label: el.platformLabel !== undefined ? el.platformLabel : 'PLATFORM:', value: el.platform },
+    { label: el.statusLabel !== undefined ? el.statusLabel : 'STATUS:', value: el.releaseStatus }
+  ];
+  return rows.filter(r => String(r.value || '').trim() !== '' || String(r.label || '').trim() !== '');
+}
+
+function openCaptionModal() {
+  state.captionCopied = false;
+  state.showCaptionModal = true;
+  render();
+}
+
+function selectCaptionOption(idx) {
+  const opt = state.captionOptions?.[idx];
+  if (!opt) return;
+  state.captionText = opt.text || '';
+  state.captionCopied = false;
+  render();
+}
+
+async function copyGeneratedCaption() {
+  try {
+    await navigator.clipboard.writeText(state.captionText || '');
+    state.captionCopied = true;
+    render();
+  } catch (_) {
+    alert('Gagal menyalin otomatis. Silakan salin manual dari kotak teks.');
+  }
+}
+
+function downloadGeneratedCaption() {
+  downloadTextFile(`${slugifyFilename(state.title)}-caption.txt`, state.captionText || '', 'text/plain;charset=utf-8');
+}
+
+function renderCaptionModalHTML() {
+  if (!state.showCaptionModal) return '';
+  const opts = Array.isArray(state.captionOptions) ? state.captionOptions : [];
+  return `
+    <div onclick="if(event.target===this){state.showCaptionModal=false;render();}" style="position:fixed;inset:0;background:rgba(13,13,15,0.9);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;">
+      <div style="width:680px;max-width:96vw;max-height:90vh;background:#1C1C20;border:2px solid #C8F135;box-shadow:8px 8px 0px #C8F135;display:flex;flex-direction:column;overflow:hidden;">
+        <div style="padding:14px 18px;background:#0D0D0F;border-bottom:1.5px solid #2E2E34;display:flex;justify-content:space-between;align-items:center;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <span style="background:#C8F135;color:#121214;font-family:var(--font-mono);font-size:11px;font-weight:700;padding:3px 8px;">CAPTION</span>
+            <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:#F7F6F2;">TEKS CAPTION DARI FORMAT JSON</span>
+          </div>
+          <button class="pd-btn" style="padding:5px 9px;" onclick="state.showCaptionModal=false;render();">✕</button>
+        </div>
+
+        <div style="padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
+          ${opts.length ? `
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <span style="font-family:var(--font-mono);font-size:10px;color:#7A7A85;margin-right:4px;">PILIHAN CAPTION:</span>
+              ${opts.map((o, idx) => `<button type="button" class="pd-btn ${state.captionText === o.text ? 'pd-btn-active' : ''}" style="padding:4px 10px;font-size:10px;" onclick="selectCaptionOption(${idx})">${escapeHtml(o.label)}</button>`).join('')}
+            </div>
+          ` : ''}
+
+          <textarea rows="11" class="pd-input" style="font-size:13px;line-height:1.55;" oninput="state.captionText=this.value;state.captionCopied=false;scheduleTempDraftSave();" placeholder="Belum ada caption di JSON deck ini. Muat file .json yang memiliki field caption atau captionOptions.">${escapeHtml(state.captionText)}</textarea>
+        </div>
+
+        <div style="padding:12px 18px;background:#0D0D0F;border-top:1.5px solid #2E2E34;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <label class="pd-btn" style="cursor:pointer;">MUAT .JSON<input type="file" accept=".json,application/json" style="display:none;" onchange="importDeckJsonFile(this.files[0]);this.value='';" /></label>
+            <button class="pd-btn" onclick="downloadGeneratedCaption()">UNDUH .TXT</button>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="pd-btn" onclick="state.showCaptionModal=false;render();">TUTUP</button>
+            <button class="pd-btn pd-btn-primary" onclick="copyGeneratedCaption()">${state.captionCopied ? 'TERSALIN ✓' : 'SALIN CAPTION'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderGuideModalHTML() {
+  if (!state.showGuideModal) return '';
+  const workflowSteps = [
+    { num: '01', title: 'PILIH ATAU BUAT SLIDE', desc: 'Klik PACK ART untuk memuat deck siap pakai, atau tekan + SLIDE untuk memilih template Hook, Materi, CTA, maupun Kanvas Kosong.' },
+    { num: '02', title: 'EDIT KONTEN & LAYOUT', desc: 'Klik elemen di kanvas untuk mengubah teks, kode, atau CTA di panel Inspektor. Gunakan PALETTE untuk mengganti warna seluruh slide sekaligus.' },
+    { num: '03', title: 'AMBIL CAPTION DARI JSON', desc: 'Buka menu CAPTION untuk memilih opsi caption yang sudah tersedia di dalam deck/JSON, lalu salin atau unduh sebagai .TXT.' },
+    { num: '04', title: 'EXPORT GAMBAR PNG (.ZIP)', desc: 'Pilih kualitas HD 2× (2160 × 2700 px) atau STD 1×, lalu tekan EXPORT ZIP untuk mengunduh semua slide.' }
+  ];
+
+  const jsonSteps = [
+    { tag: 'LANGKAH 1', text: 'Muat salah satu paket di PACK ART, lalu klik UNDUH .JSON. File ini berisi struktur title, caption, captionOptions, dan slides.' },
+    { tag: 'LANGKAH 2', text: 'Berikan file/isi JSON tersebut ke AI pilihan Anda di luar aplikasi, lalu minta AI mengganti topik/materinya tanpa mengubah struktur JSON.' },
+    { tag: 'LANGKAH 3', text: 'Klik MUAT .JSON (di menu PACK ART atau CAPTION). Seluruh slide dan teks caption langsung terisi otomatis sesuai JSON.' }
+  ];
+
+  let hideWelcomeChecked = false;
+  try { hideWelcomeChecked = localStorage.getItem('pixeldeck_hide_welcome_guide') === '1'; } catch (_) {}
+
+  return `
+    <div onclick="if(event.target===this){state.showGuideModal=false;render();}" class="pd-modal-backdrop">
+      <div class="pd-modal-dialog" role="dialog" aria-modal="true" aria-label="Panduan PixelDeck">
+        <div class="pd-modal-head">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <span style="background:#C8F135;color:#121214;font-family:var(--font-mono);font-size:11px;font-weight:700;padding:3px 8px;flex-shrink:0;">GUIDEBOOK</span>
+            <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:#F7F6F2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">PANDUAN CEPAT PIXELDECK</span>
+          </div>
+          <button class="pd-btn" style="padding:5px 9px;flex-shrink:0;" onclick="state.showGuideModal=false;render();">✕</button>
+        </div>
+
+        <div class="pd-modal-body">
+          <div>
+            <div style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:#C8F135;margin-bottom:8px;letter-spacing:0.05em;">01. ALUR KERJA MEMBUAT CAROUSEL</div>
+            <div class="pd-modal-grid-2">
+              ${workflowSteps.map(s => `
+                <div style="padding:12px;background:#0D0D0F;border:1.5px solid #2E2E34;display:flex;flex-direction:column;gap:6px;">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span style="background:#C8F135;color:#121214;font-family:var(--font-mono);font-size:10px;font-weight:700;padding:2px 6px;">${s.num}</span>
+                    <span style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:#F7F6F2;">${s.title}</span>
+                  </div>
+                  <div style="font-family:var(--font-body);font-size:12px;color:#CBD5E1;line-height:1.45;">${s.desc}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div style="padding:12px;background:#0D0D0F;border:1.5px solid #C8F135;display:flex;flex-direction:column;gap:10px;">
+            <div style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:#C8F135;letter-spacing:0.05em;">02. CARA PALING SIMPEL DENGAN FORMAT JSON</div>
+            <div class="pd-modal-grid-3">
+              ${jsonSteps.map(j => `
+                <div style="padding:10px;background:#1C1C20;border:1px solid #2E2E34;display:flex;flex-direction:column;gap:5px;">
+                  <span style="font-family:var(--font-mono);font-size:10px;font-weight:700;color:#FF4D2D;">${j.tag}</span>
+                  <div style="font-family:var(--font-body);font-size:12px;color:#F7F6F2;line-height:1.45;">${j.text}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <div>
+            <div style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:#C8F135;margin-bottom:8px;letter-spacing:0.05em;">03. KONTROL NAVIGASI & PENYIMPANAN SEMENTARA</div>
+            <div style="padding:12px;background:#0D0D0F;border:1.5px solid #2E2E34;display:flex;flex-direction:column;gap:6px;font-family:var(--font-body);font-size:12px;color:#CBD5E1;line-height:1.5;">
+              <div><strong style="color:#F7F6F2;font-family:var(--font-mono);">DESKTOP:</strong> Geser kanvas dengan tahan <code style="color:#C8F135;">Space + Drag</code>, tombol tengah mouse, atau alat <code style="color:#C8F135;">[H] HAND</code>. Zoom menggunakan <code style="color:#C8F135;">Ctrl + Scroll</code> atau bar kontrol di bawah.</div>
+              <div><strong style="color:#F7F6F2;font-family:var(--font-mono);">MOBILE:</strong> Gunakan bilah tab bawah (<strong>KOMPONEN • CANVAS • INSPEKTOR</strong>) dan tombol panah <code style="color:#C8F135;">‹ ›</code> di atas kanvas untuk berpindah halaman.</div>
+              <div><strong style="color:#F7F6F2;font-family:var(--font-mono);">DRAFT 1 JAM:</strong> Perubahan tersimpan sementara di browser (<code style="color:#C8F135;">localStorage</code>) dan otomatis terhapus setelah <strong>1 jam</strong>.</div>
+            </div>
+          </div>
+
+          <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:#7A7A85;font-family:var(--font-mono);cursor:pointer;">
+            <input type="checkbox" ${hideWelcomeChecked ? 'checked' : ''} onchange="toggleHideWelcomeGuide(this.checked)" />
+            Jangan tampilkan panduan ini otomatis saat membuka halaman
+          </label>
+        </div>
+
+        <div class="pd-modal-foot">
+          <div class="pd-guide-actions">
+            <button class="pd-btn" onclick="state.showGuideModal=false;state.showPackModal=true;render();">BUKA PACK ART</button>
+            <button class="pd-btn" onclick="state.showGuideModal=false;openCaptionModal();">BUKA CAPTION</button>
+          </div>
+          <button class="pd-btn pd-btn-primary pd-guide-cta" onclick="state.showGuideModal=false;render();">MULAI EDITING</button>
         </div>
       </div>
     </div>
@@ -3224,49 +3486,48 @@ async function renderSlideToPngBlob(slide, slideIdx, totalSlides) {
         subLines.forEach((ln, idx) => ctx.fillText(ln, x0 + 34, cy + 30 + idx * (34 * 1.45)));
       }
     } else if (el.type === 'cta') {
+      const ctaCol = getCtaColors(el, slide);
+      const metaRows = getCtaRows(el).map(r => ({ k: r.label, v: r.value }));
       ctx.font = '800 64px "Syne", sans-serif';
       const titleLines = wrapCanvasLines(ctx, el.gameTitle, rw - 96);
       const titleH = titleLines.length * 68;
       ctx.font = '700 24px "JetBrains Mono", monospace';
-      const metaRows = [
-        { k: 'GENRE:', v: el.genre },
-        { k: 'PLATFORM:', v: el.platform },
-        { k: 'STATUS:', v: el.releaseStatus }
-      ];
       const btnH = 82;
       const midStart = ry + 48 + titleH + 28;
-      const midH = 44 + metaRows.length * 38;
-      const btnY = midStart + midH + 28;
+      const midH = metaRows.length ? 44 + metaRows.length * 38 : 0;
+      const btnY = midStart + (midH ? midH + 28 : 0);
       const cardH = (btnY + btnH + 48) - ry;
 
-      ctx.fillStyle = '#121214'; ctx.fillRect(rx + 8, ry + 8, rw, cardH);
-      ctx.fillStyle = '#F2EFE9'; ctx.fillRect(rx, ry, rw, cardH);
-      ctx.strokeStyle = '#121214'; ctx.lineWidth = 2; ctx.strokeRect(rx, ry, rw, cardH);
+      ctx.fillStyle = ctaCol.shadowColor; ctx.fillRect(rx + 8, ry + 8, rw, cardH);
+      ctx.fillStyle = ctaCol.cardBg; ctx.fillRect(rx, ry, rw, cardH);
+      ctx.strokeStyle = ctaCol.borderColor; ctx.lineWidth = 2; ctx.strokeRect(rx, ry, rw, cardH);
 
-      ctx.fillStyle = '#121214'; ctx.font = '800 64px "Syne", sans-serif';
+      ctx.fillStyle = ctaCol.textColor; ctx.font = '800 64px "Syne", sans-serif';
       if ('letterSpacing' in ctx) ctx.letterSpacing = '-0.03em';
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       titleLines.forEach((l, i) => ctx.fillText(l, rx + 48, ry + 48 + i * 68));
       if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
 
-      ctx.strokeStyle = '#121214'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(rx + 48, midStart); ctx.lineTo(rx + rw - 48, midStart); ctx.stroke();
-      ctx.font = '700 24px "JetBrains Mono", monospace';
-      metaRows.forEach((row, i) => {
-        const my = midStart + 22 + i * 38;
-        ctx.textAlign = 'left';
-        ctx.fillStyle = '#FF4D2D';
-        ctx.fillText(row.k, rx + 48, my);
-        const kw = ctx.measureText(row.k + ' ').width;
-        ctx.fillStyle = '#121214';
-        ctx.fillText(String(row.v || ''), rx + 48 + kw, my);
-      });
-      ctx.beginPath(); ctx.moveTo(rx + 48, midStart + midH); ctx.lineTo(rx + rw - 48, midStart + midH); ctx.stroke();
+      if (metaRows.length) {
+        ctx.strokeStyle = ctaCol.borderColor; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(rx + 48, midStart); ctx.lineTo(rx + rw - 48, midStart); ctx.stroke();
+        ctx.font = '700 24px "JetBrains Mono", monospace';
+        metaRows.forEach((row, i) => {
+          const my = midStart + 22 + i * 38;
+          ctx.textAlign = 'left';
+          ctx.fillStyle = ctaCol.labelColor;
+          ctx.fillText(row.k, rx + 48, my);
+          const kw = ctx.measureText(row.k ? row.k + ' ' : '').width;
+          ctx.fillStyle = ctaCol.textColor;
+          ctx.fillText(String(row.v || ''), rx + 48 + kw, my);
+        });
+        ctx.beginPath(); ctx.moveTo(rx + 48, midStart + midH); ctx.lineTo(rx + rw - 48, midStart + midH); ctx.stroke();
+      }
 
-      ctx.fillStyle = '#121214'; ctx.fillRect(rx + 52, btnY + 4, rw - 96, btnH);
-      ctx.fillStyle = '#C8F135'; ctx.fillRect(rx + 48, btnY, rw - 96, btnH);
-      ctx.strokeStyle = '#121214'; ctx.lineWidth = 2; ctx.strokeRect(rx + 48, btnY, rw - 96, btnH);
-      ctx.fillStyle = '#121214'; ctx.font = '700 28px "JetBrains Mono", monospace';
+      ctx.fillStyle = ctaCol.shadowColor; ctx.fillRect(rx + 52, btnY + 4, rw - 96, btnH);
+      ctx.fillStyle = ctaCol.btnBg; ctx.fillRect(rx + 48, btnY, rw - 96, btnH);
+      ctx.strokeStyle = ctaCol.borderColor; ctx.lineWidth = 2; ctx.strokeRect(rx + 48, btnY, rw - 96, btnH);
+      ctx.fillStyle = ctaCol.btnText; ctx.font = '700 28px "JetBrains Mono", monospace';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(`→ ${el.ctaText}`, rx + rw / 2, btnY + btnH / 2);
       ctx.textAlign = 'left'; ctx.textBaseline = 'top';
@@ -3332,6 +3593,7 @@ function renderSlideOnly(slideId) {
     return;
   }
   card.outerHTML = renderSlideCardHTML(state.slides[idx], idx, state.slides.length);
+  scheduleTempDraftSave();
 }
 
 function renderCenterStripHTML() {
@@ -3617,12 +3879,36 @@ function renderRightInspectorHTML(slide, slideIdx, el) {
       </div>
     `;
   } else if (el.type === 'cta') {
+    const ctaCol = getCtaColors(el, slide);
+    const gLbl = el.genreLabel !== undefined ? el.genreLabel : 'GENRE:';
+    const pLbl = el.platformLabel !== undefined ? el.platformLabel : 'PLATFORM:';
+    const sLbl = el.statusLabel !== undefined ? el.statusLabel : 'STATUS:';
     specific = `
-      <div><label class="pd-field-label">Judul Game</label><input class="pd-input" value="${escapeHtml(el.gameTitle)}" oninput="updateElementProp('${el.id}', 'gameTitle', this.value, true)" /></div>
-      <div><label class="pd-field-label">Genre</label><input class="pd-input" value="${escapeHtml(el.genre)}" oninput="updateElementProp('${el.id}', 'genre', this.value, true)" /></div>
-      <div><label class="pd-field-label">Platform</label><input class="pd-input" value="${escapeHtml(el.platform)}" oninput="updateElementProp('${el.id}', 'platform', this.value, true)" /></div>
-      <div><label class="pd-field-label">Status Rilis</label><input class="pd-input" value="${escapeHtml(el.releaseStatus)}" oninput="updateElementProp('${el.id}', 'releaseStatus', this.value, true)" /></div>
-      <div><label class="pd-field-label">Teks CTA</label><input class="pd-input" value="${escapeHtml(el.ctaText)}" oninput="updateElementProp('${el.id}', 'ctaText', this.value, true)" /></div>
+      <div><label class="pd-field-label">Judul Studio / CTA</label><input class="pd-input" value="${escapeHtml(el.gameTitle)}" oninput="updateElementProp('${el.id}', 'gameTitle', this.value, true)" /></div>
+      <div style="display:grid;grid-template-columns:0.9fr 1.3fr;gap:6px;">
+        <div><label class="pd-field-label">Label Baris 1</label><input class="pd-input" style="font-family:var(--font-mono);" value="${escapeHtml(gLbl)}" oninput="updateElementProp('${el.id}', 'genreLabel', this.value, true)" /></div>
+        <div><label class="pd-field-label">Isi Baris 1</label><input class="pd-input" value="${escapeHtml(el.genre)}" oninput="updateElementProp('${el.id}', 'genre', this.value, true)" /></div>
+      </div>
+      <div style="display:grid;grid-template-columns:0.9fr 1.3fr;gap:6px;">
+        <div><label class="pd-field-label">Label Baris 2</label><input class="pd-input" style="font-family:var(--font-mono);" value="${escapeHtml(pLbl)}" oninput="updateElementProp('${el.id}', 'platformLabel', this.value, true)" /></div>
+        <div><label class="pd-field-label">Isi Baris 2</label><input class="pd-input" value="${escapeHtml(el.platform)}" oninput="updateElementProp('${el.id}', 'platform', this.value, true)" /></div>
+      </div>
+      <div style="display:grid;grid-template-columns:0.9fr 1.3fr;gap:6px;">
+        <div><label class="pd-field-label">Label Baris 3</label><input class="pd-input" style="font-family:var(--font-mono);" value="${escapeHtml(sLbl)}" oninput="updateElementProp('${el.id}', 'statusLabel', this.value, true)" /></div>
+        <div><label class="pd-field-label">Isi Baris 3</label><input class="pd-input" value="${escapeHtml(el.releaseStatus)}" oninput="updateElementProp('${el.id}', 'releaseStatus', this.value, true)" /></div>
+      </div>
+      <div><label class="pd-field-label">Teks Tombol CTA</label><input class="pd-input" value="${escapeHtml(el.ctaText)}" oninput="updateElementProp('${el.id}', 'ctaText', this.value, true)" /></div>
+      <div>
+        <label class="pd-field-label">Warna Card CTA (Dinamis)</label>
+        <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:6px;">
+          <label style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;font-family:var(--font-mono);color:#7A7A85;">CARD<input type="color" value="${escapeHtml(ctaCol.cardBg)}" oninput="updateElementProp('${el.id}', 'cardBg', this.value, true)" style="width:100%;height:26px;padding:0;border:1px solid #2E2E34;background:none;" /></label>
+          <label style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;font-family:var(--font-mono);color:#7A7A85;">TEKS<input type="color" value="${escapeHtml(ctaCol.textColor)}" oninput="updateElementProp('${el.id}', 'textColor', this.value, true)" style="width:100%;height:26px;padding:0;border:1px solid #2E2E34;background:none;" /></label>
+          <label style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;font-family:var(--font-mono);color:#7A7A85;">LABEL<input type="color" value="${escapeHtml(ctaCol.labelColor)}" oninput="updateElementProp('${el.id}', 'labelColor', this.value, true)" style="width:100%;height:26px;padding:0;border:1px solid #2E2E34;background:none;" /></label>
+          <label style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;font-family:var(--font-mono);color:#7A7A85;">BTN<input type="color" value="${escapeHtml(ctaCol.btnBg)}" oninput="updateElementProp('${el.id}', 'btnBg', this.value, true)" style="width:100%;height:26px;padding:0;border:1px solid #2E2E34;background:none;" /></label>
+          <label style="display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9px;font-family:var(--font-mono);color:#7A7A85;">BTN TXT<input type="color" value="${escapeHtml(ctaCol.btnText)}" oninput="updateElementProp('${el.id}', 'btnText', this.value, true)" style="width:100%;height:26px;padding:0;border:1px solid #2E2E34;background:none;" /></label>
+        </div>
+        <button type="button" class="pd-btn" style="width:100%;font-size:10px;padding:5px;" onclick="['cardBg','textColor','borderColor','labelColor','btnBg','btnText'].forEach(k=>delete getSelectedElement()[k]);render();">IKUTI PALETTE SLIDE</button>
+      </div>
     `;
   }
 
@@ -3717,7 +4003,7 @@ function render() {
             </svg>
             <span style="font-family:var(--font-display);font-weight:800;font-size:14px;letter-spacing:-0.02em;color:#F7F6F2;">PIXEL<span style="color:#C8F135;">DECK</span></span>
           </div>
-          <input class="pd-input pd-topbar-title" value="${escapeHtml(state.title)}" oninput="state.title=this.value" />
+          <input class="pd-input pd-topbar-title" value="${escapeHtml(state.title)}" oninput="state.title=this.value;scheduleTempDraftSave();" />
           <div class="pd-mobile-quick-actions">
             <button class="pd-btn" onclick="addSlide();state.mobileMenuOpen=false;">+ SLIDE</button>
             <button class="pd-btn pd-btn-primary" ${state.isExporting ? 'disabled' : ''} onclick="exportZip()">${state.isExporting ? '...' : 'EXPORT'}</button>
@@ -3732,8 +4018,10 @@ function render() {
           <span style="width:1px;height:20px;background:#2E2E34;"></span>
           <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.showPackModal=true;render();">PACK ART</button>
           <button class="pd-btn" onclick="state.showPaletteModal=true;render();">PALETTE</button>
+          <button class="pd-btn" onclick="openCaptionModal()">CAPTION</button>
+          <button class="pd-btn" onclick="state.showGuideModal=true;render();">PANDUAN</button>
           <button class="pd-btn" onclick="addSlide()">+ SLIDE</button>
-          <button class="pd-btn" onclick="downloadCurrentDeckMd()" title="Download format konten deck aktif (.md)">UNDUH .MD</button>
+          <button class="pd-btn" onclick="downloadCurrentDeckJson()" title="Download format konten deck aktif (.json)">UNDUH .JSON</button>
           <button class="pd-btn ${state.exportScale === 2 ? 'pd-btn-active' : ''}" onclick="state.exportScale=state.exportScale===2?1:2;render();" title="Kualitas Export PNG: 2x Ultra HD (2160x2700) atau 1x Standard (1080x1350)">${state.exportScale === 2 ? 'HD 2×' : 'STD 1×'}</button>
           <button class="pd-btn pd-btn-primary" ${state.isExporting ? 'disabled' : ''} onclick="exportZip()">${state.isExporting ? 'RENDERING...' : 'EXPORT ZIP'}</button>
         </div>
@@ -3749,8 +4037,11 @@ function render() {
               <button class="pd-btn ${state.globalPixelGrid ? 'pd-btn-active' : ''}" onclick="state.globalPixelGrid=!state.globalPixelGrid;render();">GRID</button>
               <button class="pd-btn" onclick="state.mobileMenuOpen=false;state.showPaletteModal=true;render();">PALETTE</button>
               <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.mobileMenuOpen=false;state.showPackModal=true;render();">PACK ART</button>
-              <button class="pd-btn" onclick="state.mobileMenuOpen=false;downloadCurrentDeckMd();">UNDUH .MD</button>
+              <button class="pd-btn" onclick="state.mobileMenuOpen=false;openCaptionModal();">CAPTION IG</button>
+              <button class="pd-btn" onclick="state.mobileMenuOpen=false;state.showGuideModal=true;render();">PANDUAN</button>
+              <button class="pd-btn" onclick="state.mobileMenuOpen=false;downloadCurrentDeckJson();">UNDUH .JSON</button>
               <button class="pd-btn ${state.exportScale === 2 ? 'pd-btn-active' : ''}" onclick="state.exportScale=state.exportScale===2?1:2;render();">${state.exportScale === 2 ? 'EXPORT: HD 2×' : 'EXPORT: STD 1×'}</button>
+              <button class="pd-btn pd-btn-danger" onclick="if(confirm('Hapus penyimpanan sementara (draft 1 jam)?'))clearTempDraft();">RESET DRAFT (${getDraftRemainingMinutes()}M)</button>
             </div>
           </div>
         </div>
@@ -3849,8 +4140,8 @@ function render() {
               `).join('')}
             </div>
             <div style="display:flex;gap:3px;flex-shrink:0;">
-              <button class="pd-btn" style="padding:4px 6px;font-size:10px;" ${slideIdx === 0 ? 'disabled' : ''} onclick="moveSlide('${slide.id}', -1)">←</button>
-              <button class="pd-btn" style="padding:4px 6px;font-size:10px;" ${slideIdx === state.slides.length - 1 ? 'disabled' : ''} onclick="moveSlide('${slide.id}', 1)">→</button>
+              <button class="pd-btn" style="padding:4px 8px;font-size:10px;" ${slideIdx === 0 ? 'disabled' : ''} onclick="navigateSlide(-1)" title="Halaman Sebelumnya">‹</button>
+              <button class="pd-btn" style="padding:4px 8px;font-size:10px;" ${slideIdx === state.slides.length - 1 ? 'disabled' : ''} onclick="navigateSlide(1)" title="Halaman Berikutnya">›</button>
               <button class="pd-btn" style="padding:4px 6px;font-size:10px;" onclick="duplicateSlide('${slide.id}')">DUP</button>
               <button class="pd-btn pd-btn-danger" style="padding:4px 6px;font-size:10px;" ${state.slides.length <= 1 ? 'disabled' : ''} onclick="deleteSlide('${slide.id}')">DEL</button>
             </div>
@@ -3886,6 +4177,8 @@ function render() {
     ${renderSlideTemplateModalHTML()}
     ${renderPackModalHTML()}
     ${renderPaletteModalHTML()}
+    ${renderCaptionModalHTML()}
+    ${renderGuideModalHTML()}
   `;
 
   // Restore camera & panel scroll positions
@@ -3895,6 +4188,7 @@ function render() {
   if (nextStrip) { nextStrip.scrollLeft = stripSL; nextStrip.scrollTop = stripST; }
   if (nextLeft) nextLeft.scrollTop = leftST;
   if (nextRight) nextRight.scrollTop = rightST;
+  scheduleTempDraftSave();
 }
 
 // Figma-style Canvas Pan (Wheel/Trackpad) & Ctrl+Wheel Zoom
@@ -3922,11 +4216,13 @@ document.addEventListener('wheel', e => {
 // Keyboard Escape, Delete & Arrow Nudge
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (state.cropper || state.showSlideModal || state.showPackModal || state.showPaletteModal) {
+    if (state.cropper || state.showSlideModal || state.showPackModal || state.showPaletteModal || state.showCaptionModal || state.showGuideModal) {
       state.cropper = null;
       state.showSlideModal = false;
       state.showPackModal = false;
       state.showPaletteModal = false;
+      state.showCaptionModal = false;
+      state.showGuideModal = false;
       render();
       return;
     }
@@ -3995,5 +4291,18 @@ window.addEventListener('resize', () => {
     render();
   }, 150);
 });
+
+// Auto-expire temporary localStorage draft every 1 hour
+setInterval(() => {
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.expiresAt || Date.now() >= parsed.expiresAt) {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      state.draftExpiresAt = null;
+    }
+  } catch (_) {}
+}, 30000);
 
 window.onload = render;

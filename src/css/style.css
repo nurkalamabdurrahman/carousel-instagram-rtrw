@@ -509,7 +509,69 @@ body,
   }
 }
 
-/* Mobile-First Modal Grids */
+/* Mobile-First Modal Layout & Grids */
+.pd-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 13, 15, 0.92);
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+
+.pd-modal-dialog {
+  width: 100%;
+  max-height: 94dvh;
+  background: #1C1C20;
+  border: 2px solid #C8F135;
+  box-shadow: 6px 6px 0px #C8F135;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pd-modal-head {
+  padding: 10px 12px;
+  background: #0D0D0F;
+  border-bottom: 1.5px solid #2E2E34;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.pd-modal-body {
+  padding: 12px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pd-modal-foot {
+  padding: 10px 12px;
+  background: #0D0D0F;
+  border-top: 1.5px solid #2E2E34;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pd-guide-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.pd-guide-cta {
+  width: 100%;
+  padding: 10px;
+}
+
 .pd-modal-grid-2,
 .pd-modal-grid-3 {
   display: grid;
@@ -549,6 +611,42 @@ body,
 
 /* Tablet & Up (>= 641px) */
 @media (min-width: 641px) {
+  .pd-modal-backdrop {
+    padding: 20px;
+  }
+
+  .pd-modal-dialog {
+    max-width: 820px;
+    max-height: 90dvh;
+    box-shadow: 8px 8px 0px #C8F135;
+  }
+
+  .pd-modal-head {
+    padding: 14px 18px;
+  }
+
+  .pd-modal-body {
+    padding: 18px;
+    gap: 16px;
+  }
+
+  .pd-modal-foot {
+    padding: 12px 18px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .pd-guide-actions {
+    display: flex;
+    gap: 6px;
+  }
+
+  .pd-guide-cta {
+    width: auto;
+    padding: 8px 16px;
+  }
+
   .pd-center-strip {
     padding: 20px;
     gap: 20px;
