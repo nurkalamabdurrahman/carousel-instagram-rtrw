@@ -418,6 +418,36 @@ const INITIAL_SLIDES = buildTemplateSlides('showcase', INITIAL_ASSETS);
 
 const DECK_PALETTES = [
   {
+    id: 'rtrw-midnight',
+    name: 'RTRW Midnight Slate (Dark)',
+    theme: 'dark',
+    bg: '#1A2430',
+    cardBg: '#222E3C',
+    fg: '#F8FAFC',
+    bodyCol: '#CBD5E1',
+    mutedCol: '#7C8FA6',
+    borderCol: '#324256',
+    accent: '#2672E4',
+    accentFg: '#FFFFFF',
+    secondary: '#8AC4F8',
+    secondaryFg: '#131B24'
+  },
+  {
+    id: 'rtrw-porcelain',
+    name: 'RTRW Pure Porcelain (White)',
+    theme: 'paper',
+    bg: '#F8FAFC',
+    cardBg: '#FFFFFF',
+    fg: '#1A2430',
+    bodyCol: '#334155',
+    mutedCol: '#64748B',
+    borderCol: '#1A2430',
+    accent: '#2672E4',
+    accentFg: '#FFFFFF',
+    secondary: '#8AC4F8',
+    secondaryFg: '#1A2430'
+  },
+  {
     id: 'obsidian-lime',
     name: 'Obsidian Lime (Default)',
     theme: 'dark',
@@ -572,10 +602,16 @@ function applyCustomDeckPalette() {
   applyDeckPaletteObject(pal);
 }
 
+function isMobileViewport() {
+  return typeof window !== 'undefined' && window.innerWidth < 1025;
+}
+
 function getInitialResponsiveZoom() {
   if (typeof window === 'undefined') return 0.44;
-  if (window.innerWidth <= 1024) {
-    return Math.min(0.44, Math.max(0.24, Math.round(((window.innerWidth - 40) / CANVAS_W) * 100) / 100));
+  if (window.innerWidth < 1025) {
+    const byW = (window.innerWidth - 28) / CANVAS_W;
+    const byH = (window.innerHeight - 235) / CANVAS_H;
+    return Math.min(0.44, Math.max(0.22, Math.round(Math.min(byW, byH) * 100) / 100));
   }
   return 0.44;
 }
@@ -1682,18 +1718,23 @@ function renderSlideCardHTML(slide, idx, total) {
   const borderCol = pal.borderCol;
   const panoAsset = slide.panoramic ? state.assets.find(a => a.id === slide.panoramic.assetId) : null;
 
+  const isMob = isMobileViewport();
+  const cardW = CANVAS_W * state.zoom;
+
   return `
-    <div data-slide-card="${slide.id}" style="display:flex;flex-direction:column;gap:8px;flex-shrink:0;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:11px;color:${isSelSlide ? '#C8F135' : '#7A7A85'};border-bottom:1.5px solid ${isSelSlide ? '#C8F135' : '#2E2E34'};padding-bottom:6px;">
-        <span onclick="selectSlide('${slide.id}', null)" style="cursor:pointer;font-weight:700;">
+    <div data-slide-card="${slide.id}" class="pd-slide-card" style="width:${cardW}px;">
+      <div class="pd-slide-head" style="color:${isSelSlide ? '#C8F135' : '#7A7A85'};border-bottom:1.5px solid ${isSelSlide ? '#C8F135' : '#2E2E34'};">
+        <span class="pd-slide-title" onclick="selectSlide('${slide.id}', null)" title="${escapeHtml(slide.name.toUpperCase())}">
           ${String(idx + 1).padStart(2, '0')}/${String(total).padStart(2, '0')} • ${escapeHtml(slide.name.toUpperCase())}
         </span>
-        <div style="display:flex;gap:4px;">
-          <button class="pd-btn" style="padding:2px 6px;font-size:10px;color:#C8F135;" title="Rapikan posisi item agar tidak bertabrakan" onclick="autoArrangeSlide('${slide.id}')">⚡ RAPIKAN</button>
-          <button class="pd-btn" style="padding:2px 6px;font-size:10px;" ${idx === 0 ? 'disabled' : ''} onclick="moveSlide('${slide.id}', -1)">←</button>
-          <button class="pd-btn" style="padding:2px 6px;font-size:10px;" ${idx === total - 1 ? 'disabled' : ''} onclick="moveSlide('${slide.id}', 1)">→</button>
-          <button class="pd-btn" style="padding:2px 6px;font-size:10px;" onclick="duplicateSlide('${slide.id}')">DUP</button>
-          <button class="pd-btn pd-btn-danger" style="padding:2px 6px;font-size:10px;" ${total <= 1 ? 'disabled' : ''} onclick="deleteSlide('${slide.id}')">DEL</button>
+        <div style="display:flex;gap:3px;flex-shrink:0;">
+          <button class="pd-btn" style="padding:2px 6px;font-size:10px;color:#C8F135;" title="Rapikan posisi item agar tidak bertabrakan" onclick="autoArrangeSlide('${slide.id}')">${isMob ? '⚡' : '⚡ RAPIKAN'}</button>
+          ${!isMob ? `
+            <button class="pd-btn" style="padding:2px 6px;font-size:10px;" ${idx === 0 ? 'disabled' : ''} onclick="moveSlide('${slide.id}', -1)">←</button>
+            <button class="pd-btn" style="padding:2px 6px;font-size:10px;" ${idx === total - 1 ? 'disabled' : ''} onclick="moveSlide('${slide.id}', 1)">→</button>
+            <button class="pd-btn" style="padding:2px 6px;font-size:10px;" onclick="duplicateSlide('${slide.id}')">DUP</button>
+            <button class="pd-btn pd-btn-danger" style="padding:2px 6px;font-size:10px;" ${total <= 1 ? 'disabled' : ''} onclick="deleteSlide('${slide.id}')">DEL</button>
+          ` : ''}
         </div>
       </div>
 
@@ -3111,12 +3152,20 @@ function renderSlideOnly(slideId) {
   card.outerHTML = renderSlideCardHTML(state.slides[idx], idx, state.slides.length);
 }
 
+function renderCenterStripHTML() {
+  if (isMobileViewport()) {
+    const idx = getSelectedSlideIndex();
+    return renderSlideCardHTML(state.slides[idx], idx, state.slides.length);
+  }
+  return state.slides.map((s, i) => renderSlideCardHTML(s, i, state.slides.length)).join('');
+}
+
 function renderCenterStripOnly() {
   const strip = document.getElementById('pd-center-strip');
   if (!strip) { render(); return; }
   const sl = strip.scrollLeft;
   const st = strip.scrollTop;
-  strip.innerHTML = state.slides.map((s, i) => renderSlideCardHTML(s, i, state.slides.length)).join('');
+  strip.innerHTML = renderCenterStripHTML();
   strip.scrollLeft = sl;
   strip.scrollTop = st;
   const zl = document.getElementById('pd-zoom-label');
@@ -3612,9 +3661,26 @@ function render() {
           </div>
         </aside>
 
-        <!-- CENTER CANVAS: HORIZONTAL INFINITE STRIP -->
+        <!-- MOBILE SLIDE SWITCHER BAR (Canvas Tab Only) -->
+        ${state.mobileTab === 'canvas' ? `
+          <div class="pd-mobile-slide-bar">
+            <div class="pd-mobile-slide-pills">
+              ${state.slides.map((s, i) => `
+                <button class="pd-btn ${s.id === slide.id ? 'pd-btn-active' : ''}" style="padding:4px 8px;font-size:10px;flex-shrink:0;" onclick="selectSlide('${s.id}', null)">${String(i + 1).padStart(2, '0')}</button>
+              `).join('')}
+            </div>
+            <div style="display:flex;gap:3px;flex-shrink:0;">
+              <button class="pd-btn" style="padding:4px 6px;font-size:10px;" ${slideIdx === 0 ? 'disabled' : ''} onclick="moveSlide('${slide.id}', -1)">←</button>
+              <button class="pd-btn" style="padding:4px 6px;font-size:10px;" ${slideIdx === state.slides.length - 1 ? 'disabled' : ''} onclick="moveSlide('${slide.id}', 1)">→</button>
+              <button class="pd-btn" style="padding:4px 6px;font-size:10px;" onclick="duplicateSlide('${slide.id}')">DUP</button>
+              <button class="pd-btn pd-btn-danger" style="padding:4px 6px;font-size:10px;" ${state.slides.length <= 1 ? 'disabled' : ''} onclick="deleteSlide('${slide.id}')">DEL</button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- CENTER CANVAS: HORIZONTAL STRIP (DESKTOP) / SINGLE FOCUSED SLIDE (MOBILE) -->
         <main id="pd-center-strip" class="pd-center-strip">
-          ${state.slides.map((s, i) => renderSlideCardHTML(s, i, state.slides.length)).join('')}
+          ${renderCenterStripHTML()}
         </main>
 
         <!-- RIGHT PANEL (300px) -->
@@ -3688,6 +3754,17 @@ document.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') el.y = (el.y || 0) + step;
     renderSlideOnly(getSelectedSlide().id);
   }
+});
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (isMobileViewport()) {
+      state.zoom = getInitialResponsiveZoom();
+    }
+    render();
+  }, 150);
 });
 
 window.onload = render;
