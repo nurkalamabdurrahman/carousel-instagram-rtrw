@@ -572,6 +572,23 @@ function applyCustomDeckPalette() {
   applyDeckPaletteObject(pal);
 }
 
+function getInitialResponsiveZoom() {
+  if (typeof window === 'undefined') return 0.44;
+  if (window.innerWidth <= 1024) {
+    return Math.min(0.44, Math.max(0.24, Math.round(((window.innerWidth - 40) / CANVAS_W) * 100) / 100));
+  }
+  return 0.44;
+}
+
+function fitZoomToScreen() {
+  const strip = document.getElementById('pd-center-strip');
+  const availW = strip ? Math.max(260, strip.clientWidth - 40) : Math.max(260, window.innerWidth - 40);
+  const availH = strip ? Math.max(320, strip.clientHeight - 70) : Math.max(320, window.innerHeight - 180);
+  const nextZ = Math.min(0.65, Math.max(0.2, Math.min(availW / CANVAS_W, availH / CANVAS_H)));
+  state.zoom = Math.round(nextZ * 100) / 100;
+  renderCenterStripOnly();
+}
+
 const state = {
   title: 'Black Knight Devlog #12',
   layoutMode: 'showcase',
@@ -579,7 +596,9 @@ const state = {
   globalPixelGrid: false,
   snapToGrid: true,
   lockStaticLayout: true,
-  zoom: 0.44,
+  zoom: getInitialResponsiveZoom(),
+  mobileTab: 'canvas',
+  mobileMenuOpen: false,
   isExporting: false,
   assets: INITIAL_ASSETS,
   slides: INITIAL_SLIDES,
@@ -1873,7 +1892,7 @@ function renderSlideTemplateModalHTML() {
                 <span style="width:10px;height:10px;background:${g.badgeCol};display:inline-block;"></span>
                 <span style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:#F7F6F2;letter-spacing:0.05em;">${g.title}</span>
               </div>
-              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;">
+              <div class="pd-modal-grid-3">
                 ${g.items.map(it => `
                   <button onclick="createSlideFromTemplate('${it.cat}', ${it.v})" class="pd-btn" style="flex-direction:column;align-items:flex-start;text-align:left;padding:12px;gap:6px;background:#0D0D0F;">
                     <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:#C8F135;">0${it.v}. ${it.name}</span>
@@ -2396,7 +2415,7 @@ function renderPackModalHTML() {
         </div>
         <div style="padding:18px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
           ${VISUAL_ART_PACKS.map((p, idx) => `
-            <div style="padding:14px 16px;background:#0D0D0F;border:1.5px solid #2E2E34;display:flex;justify-content:space-between;align-items:center;gap:16px;">
+            <div class="pd-pack-card">
               <div style="display:flex;flex-direction:column;gap:5px;">
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span style="font-family:var(--font-mono);font-size:10px;font-weight:700;padding:2px 6px;background:${p.theme === 'paper' ? '#FF4D2D' : '#C8F135'};color:${p.theme === 'paper' ? '#F7F6F2' : '#121214'};">${p.tag}</span>
@@ -2442,7 +2461,7 @@ function renderPaletteModalHTML() {
         <div style="padding:18px;overflow-y:auto;display:flex;flex-direction:column;gap:16px;">
           <div>
             <div style="font-family:var(--font-mono);font-size:11px;font-weight:700;color:#C8F135;margin-bottom:10px;letter-spacing:0.05em;">01. PILIH PRESET PALETTE STUDIO (1-KLIK UNTUK SEMUA SLIDE)</div>
-            <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;">
+            <div class="pd-modal-grid-2">
               ${DECK_PALETTES.map(p => `
                 <button onclick="applyDeckPaletteById('${p.id}')" class="pd-btn" style="padding:12px;background:#0D0D0F;flex-direction:column;align-items:stretch;gap:8px;text-align:left;">
                   <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -2465,7 +2484,7 @@ function renderPaletteModalHTML() {
                 <button type="button" class="pd-btn ${c.theme === 'paper' ? 'pd-btn-active' : ''}" style="padding:4px 8px;font-size:10px;" onclick="state.deckPaletteCustom.theme='paper';render();">BASE TERANG</button>
               </div>
             </div>
-            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;">
+            <div class="pd-modal-grid-4">
               <div>
                 <label class="pd-field-label">Background</label>
                 <div style="display:flex;gap:4px;align-items:center;">
@@ -3456,19 +3475,25 @@ function render() {
     <div class="pd-shell">
       <!-- TOP BAR (PRD §3.A) -->
       <header class="pd-topbar">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <div style="background:#C8F135;color:#121214;font-family:var(--font-display);font-weight:800;font-size:15px;padding:5px 10px;border:1.5px solid #121214;box-shadow:3px 3px 0px #121214;">PIXELDECK</div>
-          <input class="pd-input" style="width:200px;background:transparent;border-color:transparent;font-family:var(--font-mono);font-weight:700;" value="${escapeHtml(state.title)}" oninput="state.title=this.value" />
+        <div class="pd-topbar-brand">
+          <div style="background:#C8F135;color:#121214;font-family:var(--font-display);font-weight:800;font-size:15px;padding:5px 10px;border:1.5px solid #121214;box-shadow:3px 3px 0px #121214;flex-shrink:0;">PIXELDECK</div>
+          <input class="pd-input pd-topbar-title" value="${escapeHtml(state.title)}" oninput="state.title=this.value" />
+          <div class="pd-mobile-quick-actions">
+            <button class="pd-btn" onclick="addSlide();state.mobileMenuOpen=false;">+ SLIDE</button>
+            <button class="pd-btn pd-btn-primary" ${state.isExporting ? 'disabled' : ''} onclick="exportZip()">${state.isExporting ? '...' : 'EXPORT'}</button>
+            <button class="pd-btn ${state.mobileMenuOpen ? 'pd-btn-active' : ''}" onclick="state.mobileMenuOpen=!state.mobileMenuOpen;render();" aria-label="Menu Studio">${state.mobileMenuOpen ? '✕' : '☰ MENU'}</button>
+          </div>
         </div>
 
-        <div style="display:flex;align-items:center;gap:6px;">
+        <div class="pd-topbar-actions">
           <button class="pd-btn ${state.lockStaticLayout ? 'pd-btn-active' : ''}" onclick="state.lockStaticLayout=!state.lockStaticLayout;render();" title="Kunci Layout Statis (hanya Callout yang bisa digeser) atau Buka Kunci Drag Bebas">${state.lockStaticLayout ? '🔒 STATIC' : '🔓 DRAG ALL'}</button>
           <button class="pd-btn ${state.showSafeZone ? 'pd-btn-active' : ''}" onclick="state.showSafeZone=!state.showSafeZone;render();">SAFE-ZONE IG</button>
           <button class="pd-btn ${state.globalPixelGrid ? 'pd-btn-active' : ''}" onclick="state.globalPixelGrid=!state.globalPixelGrid;render();">PIXEL GRID</button>
-          <div style="display:flex;align-items:center;gap:2px;">
+          <div style="display:flex;align-items:center;gap:2px;flex-shrink:0;">
             <button class="pd-btn" style="padding:6px 8px;" onclick="setZoomAnchored(state.zoom - 0.06)">-</button>
             <span id="pd-zoom-label" style="font-family:var(--font-mono);font-size:11px;min-width:40px;text-align:center;">${Math.round(state.zoom * 100)}%</span>
             <button class="pd-btn" style="padding:6px 8px;" onclick="setZoomAnchored(state.zoom + 0.06)">+</button>
+            <button class="pd-btn" style="padding:6px 7px;font-size:10px;" onclick="fitZoomToScreen()" title="Sesuaikan zoom dengan layar">FIT</button>
           </div>
           <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.showPackModal=true;render();">📚 PACK VISUAL ART</button>
           <button class="pd-btn" onclick="state.showPaletteModal=true;render();">🎨 PALETTE</button>
@@ -3478,8 +3503,49 @@ function render() {
         </div>
       </header>
 
+      ${state.mobileMenuOpen ? `
+        <div class="pd-mobile-drawer">
+          <div class="pd-mobile-drawer-group">
+            <span class="pd-mobile-drawer-label">ZOOM KANVAS</span>
+            <div style="display:grid;grid-template-columns:1fr 1.2fr 1fr 1fr;gap:6px;">
+              <button class="pd-btn" onclick="setZoomAnchored(state.zoom - 0.06)">-</button>
+              <span style="display:flex;align-items:center;justify-content:center;background:#1C1C20;border:1.5px solid #2E2E34;font-family:var(--font-mono);font-size:11px;font-weight:700;">${Math.round(state.zoom * 100)}%</span>
+              <button class="pd-btn" onclick="setZoomAnchored(state.zoom + 0.06)">+</button>
+              <button class="pd-btn" onclick="fitZoomToScreen();state.mobileMenuOpen=false;render();">FIT</button>
+            </div>
+          </div>
+          <div class="pd-mobile-drawer-group">
+            <span class="pd-mobile-drawer-label">ALAT KANVAS & KONTEN</span>
+            <div class="pd-mobile-drawer-grid">
+              <button class="pd-btn ${state.lockStaticLayout ? 'pd-btn-active' : ''}" onclick="state.lockStaticLayout=!state.lockStaticLayout;render();">${state.lockStaticLayout ? '🔒 STATIC' : '🔓 DRAG ALL'}</button>
+              <button class="pd-btn ${state.showSafeZone ? 'pd-btn-active' : ''}" onclick="state.showSafeZone=!state.showSafeZone;render();">SAFE-ZONE IG</button>
+              <button class="pd-btn ${state.globalPixelGrid ? 'pd-btn-active' : ''}" onclick="state.globalPixelGrid=!state.globalPixelGrid;render();">PIXEL GRID</button>
+              <button class="pd-btn" onclick="state.mobileMenuOpen=false;state.showPaletteModal=true;render();">🎨 PALETTE DECK</button>
+              <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.mobileMenuOpen=false;state.showPackModal=true;render();">📚 PACK VISUAL ART</button>
+              <button class="pd-btn" onclick="state.mobileMenuOpen=false;downloadCurrentDeckMd();">⬇ UNDUH .MD</button>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- MOBILE & TABLET BOTTOM NAVIGATION BAR (<= 1024px) -->
+      <nav class="pd-mobile-tabs" aria-label="Navigasi Panel">
+        <button class="pd-mobile-tab-btn ${state.mobileTab === 'left' ? 'is-active' : ''}" onclick="state.mobileTab='left';state.mobileMenuOpen=false;render();">
+          <span>KOMPONEN</span>
+          <span class="pd-mobile-tab-sub">${slide.elements.length} LAYER</span>
+        </button>
+        <button class="pd-mobile-tab-btn ${state.mobileTab === 'canvas' ? 'is-active' : ''}" onclick="state.mobileTab='canvas';state.mobileMenuOpen=false;render();">
+          <span>CANVAS</span>
+          <span class="pd-mobile-tab-sub">SLIDE ${String(slideIdx + 1).padStart(2, '0')}/${String(state.slides.length).padStart(2, '0')}</span>
+        </button>
+        <button class="pd-mobile-tab-btn ${state.mobileTab === 'right' ? 'is-active' : ''}" onclick="state.mobileTab='right';state.mobileMenuOpen=false;render();">
+          <span>INSPEKTOR</span>
+          <span class="pd-mobile-tab-sub">${el ? el.type.toUpperCase() : 'LAYOUT'}</span>
+        </button>
+      </nav>
+
       <!-- MAIN WORKSPACE: LEFT (280px) + CENTER STRIP + RIGHT (300px) -->
-      <div class="pd-workspace">
+      <div class="pd-workspace" data-mobile-tab="${state.mobileTab}">
         <!-- LEFT PANEL (280px) -->
         <aside class="pd-left-panel">
           <div class="pd-section">
