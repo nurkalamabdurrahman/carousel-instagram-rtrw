@@ -633,6 +633,8 @@ const state = {
   snapToGrid: true,
   lockStaticLayout: true,
   zoom: getInitialResponsiveZoom(),
+  canvasTool: 'select', // 'select' | 'hand'
+  spacePanning: false,
   mobileTab: 'canvas',
   mobileMenuOpen: false,
   isExporting: false,
@@ -770,15 +772,15 @@ function createSlideFromTemplate(category, variant = 1) {
       slide.theme = 'paper';
       slide.layoutConfig = { mode: 'flex-col', gap: 32, align: 'flex-start', justify: 'center' };
       slide.elements = [
-        { id: `el-${ts}-1`, type: 'sticker', name: 'Status Badge', colSpan: 2, alignSelf: 'flex-start', text: 'DEMO LIVE', rotation: -4, bgColor: '#C8F135', textColor: '#121214', visible: true },
-        { id: `el-${ts}-2`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'NAMA GAME STUDIO', genre: '2D Pixel Art / Action', platform: 'PC (Steam) & Switch', releaseStatus: 'Q4 2026 — Demo Tersedia', ctaText: 'WISHLIST ON STEAM NOW', visible: true }
+        { id: `el-${ts}-1`, type: 'sticker', name: 'Status Badge', colSpan: 2, alignSelf: 'flex-start', text: 'IG @RTRWSTUDIO', rotation: -4, bgColor: '#C8F135', textColor: '#121214', visible: true },
+        { id: `el-${ts}-2`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'RTRW STUDIO', genre: '2D Pixel Art / Visual Art', platform: 'Instagram @rtrwstudio', releaseStatus: 'Save & Share Postingan Ini', ctaText: 'FOLLOW @RTRWSTUDIO', visible: true }
       ];
     } else if (variant === 2) {
       // 2. Minimalist Dark CTA
       slide.theme = 'dark';
       slide.layoutConfig = { mode: 'flex-col', gap: 36, align: 'center', justify: 'center' };
       slide.elements = [
-        { id: `el-${ts}-1`, type: 'sticker', name: 'Follow Tag', colSpan: 2, alignSelf: 'center', text: 'FOLLOW FOR DEVLOG', rotation: -4, bgColor: '#FF4D2D', textColor: '#F7F6F2', visible: true },
+        { id: `el-${ts}-1`, type: 'sticker', name: 'Follow Tag', colSpan: 2, alignSelf: 'center', text: 'FOLLOW @RTRWSTUDIO', rotation: -4, bgColor: '#FF4D2D', textColor: '#F7F6F2', visible: true },
         { id: `el-${ts}-2`, type: 'text', name: 'CTA Headline', colSpan: 2, alignSelf: 'stretch', width: 952, content: 'SUKA DENGAN\nBREAKDOWN INI?', variant: 'display', fontSize: 68, color: '#F7F6F2', align: 'center', visible: true },
         { id: `el-${ts}-3`, type: 'text', name: 'CTA Sub', colSpan: 2, alignSelf: 'stretch', width: 952, content: 'Simpan postingan ini dan bagikan ke sesama developer game 2D.', variant: 'body', fontSize: 34, color: '#C8F135', align: 'center', visible: true }
       ];
@@ -789,7 +791,7 @@ function createSlideFromTemplate(category, variant = 1) {
       slide.elements = [
         { id: `el-${ts}-1`, type: 'text', name: 'Recap Label', colSpan: 2, alignSelf: 'stretch', width: 952, content: 'NEXT STEP // KOMUNITAS', variant: 'mono', fontSize: 22, color: '#C8F135', align: 'left', visible: true },
         { id: `el-${ts}-2`, type: 'text', name: 'Recap Headline', colSpan: 2, alignSelf: 'stretch', width: 952, content: 'COBA DEMO &\nBERI MASUKAN', variant: 'display', fontSize: 64, color: '#F7F6F2', align: 'left', visible: true },
-        { id: `el-${ts}-3`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'JOIN DISCORD & STEAM', genre: 'Indie Devlog Community', platform: 'Link di Bio Instagram', releaseStatus: 'Open Playtest Build v0.4', ctaText: 'MAIN SEKARANG ↗', visible: true }
+        { id: `el-${ts}-3`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'RTRW STUDIO', genre: 'Visual Art & Game Dev', platform: 'Instagram @rtrwstudio', releaseStatus: 'Konten Baru Setiap Minggu', ctaText: 'FOLLOW @RTRWSTUDIO ↗', visible: true }
       ];
     }
   }
@@ -835,7 +837,7 @@ function addPresetBlock(kind) {
     slide.elements.push(label, heading, body);
     state.selectedElementId = body.id;
   } else if (kind === 'cta') {
-    const cta = { id: `el-${ts}-1`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'NAMA GAME STUDIO', genre: '2D Pixel Art / Action', platform: 'PC (Steam) & Switch', releaseStatus: 'Demo Tersedia Sekarang', ctaText: 'WISHLIST ON STEAM NOW', visible: true };
+    const cta = { id: `el-${ts}-1`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'RTRW STUDIO', genre: '2D Pixel Art / Visual Art', platform: 'Instagram @rtrwstudio', releaseStatus: 'Save & Share Postingan Ini', ctaText: 'FOLLOW @RTRWSTUDIO', visible: true };
     slide.elements.push(cta);
     state.selectedElementId = cta.id;
   }
@@ -1255,7 +1257,45 @@ function computePrecisionSnap(rawX, rawY, slide, elId) {
   return { x: finalX, y: finalY, guideX, guideY };
 }
 
+function startCanvasPan(evt) {
+  const strip = document.getElementById('pd-center-strip');
+  if (!strip) return;
+  const isBgDrag = evt.button === 0 && evt.target === strip;
+  const isPanTrigger = state.canvasTool === 'hand' || state.spacePanning || evt.button === 1 || isBgDrag;
+  if (!isPanTrigger) return;
+  evt.preventDefault();
+  evt.stopPropagation();
+  const startX = evt.clientX;
+  const startY = evt.clientY;
+  const origSL = strip.scrollLeft;
+  const origST = strip.scrollTop;
+  strip.style.cursor = 'grabbing';
+  const onMove = mv => {
+    strip.scrollLeft = origSL - (mv.clientX - startX);
+    strip.scrollTop = origST - (mv.clientY - startY);
+  };
+  const onUp = () => {
+    strip.style.cursor = '';
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+  };
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+}
+
+function setSlideAlignXY(align, justify) {
+  const s = getSelectedSlide();
+  if (!s.layoutConfig) s.layoutConfig = { mode: 'flex-col', gap: 28, align: 'flex-start', justify: 'flex-start' };
+  s.layoutConfig.align = align;
+  s.layoutConfig.justify = justify;
+  render();
+}
+
 function startElementDrag(evt, slideId, elId) {
+  if (state.canvasTool === 'hand' || state.spacePanning || evt.button === 1) {
+    startCanvasPan(evt);
+    return;
+  }
   evt.stopPropagation();
   state.selectedSlideId = slideId;
   state.selectedElementId = elId;
@@ -1685,7 +1725,22 @@ function renderSlideElementHTML(el, slide, isSel) {
 
   const isFullHook = el.type === 'hook';
   const heightRule = isFullHook ? 'height:100%;flex:1 1 auto;' : '';
-  return `<div data-flow-el="${el.id}" data-slide-el="${slide.id}:${el.id}" onmousedown="startElementDrag(event, '${slide.id}', '${el.id}')" style="position:relative;flex-shrink:0;cursor:pointer;${gridRule}${widthRule}${heightRule}${outlineStyle}">${inner}</div>`;
+  const figmaHandles = isSel ? `
+    <div style="position:absolute;inset:-4px;border:2px solid #2672E4;pointer-events:none;z-index:40;">
+      <span style="position:absolute;left:-5px;top:-5px;width:9px;height:9px;background:#FFFFFF;border:2px solid #2672E4;"></span>
+      <span style="position:absolute;right:-5px;top:-5px;width:9px;height:9px;background:#FFFFFF;border:2px solid #2672E4;"></span>
+      <span style="position:absolute;left:-5px;bottom:-5px;width:9px;height:9px;background:#FFFFFF;border:2px solid #2672E4;"></span>
+      <span style="position:absolute;right:-5px;bottom:-5px;width:9px;height:9px;background:#FFFFFF;border:2px solid #2672E4;"></span>
+    </div>
+    <div onmousedown="event.stopPropagation()" style="position:absolute;top:-38px;left:0;display:flex;align-items:center;gap:4px;z-index:50;background:#121214;border:1.5px solid #2672E4;padding:3px 6px;box-shadow:3px 3px 0px #121214;white-space:nowrap;">
+      <span style="font-family:var(--font-mono);font-size:12px;font-weight:700;color:#8AC4F8;margin-right:4px;">${el.type.toUpperCase()}</span>
+      <button type="button" onclick="moveElementOrder('${el.id}', -1)" style="background:#1C1C20;color:#F7F6F2;border:1px solid #2E2E34;padding:2px 6px;font-family:var(--font-mono);font-size:12px;cursor:pointer;">↑</button>
+      <button type="button" onclick="moveElementOrder('${el.id}', 1)" style="background:#1C1C20;color:#F7F6F2;border:1px solid #2E2E34;padding:2px 6px;font-family:var(--font-mono);font-size:12px;cursor:pointer;">↓</button>
+      <button type="button" onclick="duplicateElement('${el.id}')" style="background:#1C1C20;color:#C8F135;border:1px solid #2E2E34;padding:2px 6px;font-family:var(--font-mono);font-size:12px;cursor:pointer;">DUP</button>
+      <button type="button" onclick="deleteElement('${el.id}')" style="background:#1C1C20;color:#FF4D2D;border:1px solid #2E2E34;padding:2px 6px;font-family:var(--font-mono);font-size:12px;cursor:pointer;">DEL</button>
+    </div>
+  ` : '';
+  return `<div data-flow-el="${el.id}" data-slide-el="${slide.id}:${el.id}" onmousedown="startElementDrag(event, '${slide.id}', '${el.id}')" style="position:relative;flex-shrink:0;cursor:${state.canvasTool === 'hand' ? 'grab' : 'pointer'};${gridRule}${widthRule}${heightRule}">${inner}${figmaHandles}</div>`;
 }
 
 function slideHasFullHook(slide) {
@@ -1698,7 +1753,8 @@ function buildFlowContainerStyle(slide) {
     return `position:relative;z-index:5;width:100%;height:100%;padding:0;display:flex;flex-direction:column;justify-content:stretch;align-items:stretch;`;
   }
   const topPad = slide.role === 'step' ? 148 : 136;
-  const base = `position:relative;z-index:5;width:100%;height:100%;padding:${topPad}px ${OUTER_PAD}px ${SAFE_BOTTOM}px ${OUTER_PAD}px;`;
+  const padX = Number(cfg.padX) || OUTER_PAD;
+  const base = `position:relative;z-index:5;width:100%;height:100%;padding:${topPad}px ${padX}px ${SAFE_BOTTOM}px ${padX}px;`;
   const gridAlignX = cfg.align === 'center' ? 'center' : cfg.align === 'flex-end' ? 'end' : 'start';
   if (cfg.mode === 'grid-2') {
     return `${base}display:grid;grid-template-columns:1fr 1fr;gap:${cfg.gap}px;justify-items:${gridAlignX};align-content:${cfg.justify};align-items:start;`;
@@ -1738,7 +1794,7 @@ function renderSlideCardHTML(slide, idx, total) {
         </div>
       </div>
 
-      <div onmousedown="selectSlide('${slide.id}', null)" style="width:${CANVAS_W * state.zoom}px;height:${CANVAS_H * state.zoom}px;position:relative;border:${isSelSlide ? '2px solid #C8F135' : '1.5px solid #2E2E34'};box-shadow:${isSelSlide ? '6px 6px 0px #C8F135' : 'none'};background:${bg};overflow:hidden;">
+      <div onmousedown="if(event.button===1||state.canvasTool==='hand'||state.spacePanning){startCanvasPan(event);return;}selectSlide('${slide.id}', null)" style="width:${CANVAS_W * state.zoom}px;height:${CANVAS_H * state.zoom}px;position:relative;border:${isSelSlide ? '2px solid #C8F135' : '1.5px solid #2E2E34'};box-shadow:${isSelSlide ? '6px 6px 0px #C8F135' : 'none'};background:${bg};overflow:hidden;">
         <div style="width:${CANVAS_W}px;height:${CANVAS_H}px;transform:scale(${state.zoom});transform-origin:top left;position:relative;background:${bg};color:${fg};overflow:hidden;">
           <div style="position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,${isDark ? 'rgba(46,46,52,0.28)' : 'rgba(18,18,20,0.07)'} 1.5px,transparent 1.5px),linear-gradient(to bottom,${isDark ? 'rgba(46,46,52,0.28)' : 'rgba(18,18,20,0.07)'} 1.5px,transparent 1.5px);background-size:135px 135px;"></div>
 
@@ -2066,7 +2122,7 @@ const VISUAL_ART_PACKS = [
           role: 'cta',
           layoutConfig: { mode: 'flex-col', gap: 28, align: 'flex-start', justify: 'center' },
           elements: [
-            { id: `el-va-${ts}-5a`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'PIXELDECK VISUAL LAB', genre: '2D Pixel Art & Shader', platform: 'Save & Share Post', releaseStatus: 'Siap Dipakai di Engine', ctaText: 'FOLLOW UNTUK BEDAH VISUAL ART', visible: true }
+            { id: `el-va-${ts}-5a`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'RTRW STUDIO', genre: '2D Pixel Art & Shader', platform: 'Instagram @rtrwstudio', releaseStatus: 'Save & Share Postingan Ini', ctaText: 'FOLLOW @RTRWSTUDIO', visible: true }
           ]
         }
       ];
@@ -2170,7 +2226,7 @@ const VISUAL_ART_PACKS = [
           role: 'cta',
           layoutConfig: { mode: 'flex-col', gap: 28, align: 'flex-start', justify: 'center' },
           elements: [
-            { id: `el-va-${ts}-5a`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'COLOR LAB STUDIO', genre: 'Visual Art & Color Theory', platform: 'Save & Bagikan Post', releaseStatus: 'Praktikkan di Kanvas', ctaText: 'FOLLOW UNTUK MATERI ART LAINNYA', visible: true }
+            { id: `el-va-${ts}-5a`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'RTRW STUDIO', genre: 'Visual Art & Color Theory', platform: 'Instagram @rtrwstudio', releaseStatus: 'Save & Share Postingan Ini', ctaText: 'FOLLOW @RTRWSTUDIO', visible: true }
           ]
         }
       ];
@@ -2277,7 +2333,7 @@ const VISUAL_ART_PACKS = [
           role: 'cta',
           layoutConfig: { mode: 'flex-col', gap: 28, align: 'flex-start', justify: 'center' },
           elements: [
-            { id: `el-va-${ts}-5a`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'SPRITE STUDIO', genre: '2D Character & Visual Art', platform: 'Save & Share Post', releaseStatus: 'Eksperimen di Kanvas', ctaText: 'FOLLOW UNTUK BEDAH VISUAL ART', visible: true }
+            { id: `el-va-${ts}-5a`, type: 'cta', name: 'CTA Card', colSpan: 2, alignSelf: 'stretch', width: 952, gameTitle: 'RTRW STUDIO', genre: '2D Character & Visual Art', platform: 'Instagram @rtrwstudio', releaseStatus: 'Save & Share Postingan Ini', ctaText: 'FOLLOW @RTRWSTUDIO', visible: true }
           ]
         }
       ];
@@ -2425,6 +2481,11 @@ function importDeckJsonFile(file) {
           const item = { ...e, id: e.id || `el-imp-${ts}-${sIdx}-${eIdx}`, visible: e.visible !== false };
           if (item.type === 'pixelart' && !state.assets.some(a => a.id === item.assetId) && defaultAssetId) {
             item.assetId = defaultAssetId;
+          }
+          if (item.type === 'cta') {
+            item.gameTitle = item.gameTitle || 'RTRW STUDIO';
+            item.platform = item.platform || 'Instagram @rtrwstudio';
+            item.ctaText = item.ctaText || 'FOLLOW @RTRWSTUDIO';
           }
           return item;
         }) : []
@@ -3197,23 +3258,23 @@ function renderRightInspectorHTML(slide, slideIdx, el) {
           </div>
         </div>
         <div>
-          <label class="pd-field-label">Perataan Horizontal (Sumbu X)</label>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;">
-            <button class="pd-btn ${cfg.align === 'flex-start' ? 'pd-btn-active' : ''}" style="font-size:10px;padding:5px 0;" onclick="updateSlideLayout('align', 'flex-start')">KIRI</button>
-            <button class="pd-btn ${cfg.align === 'center' ? 'pd-btn-active' : ''}" style="font-size:10px;padding:5px 0;" onclick="updateSlideLayout('align', 'center')">TENGAH X</button>
-            <button class="pd-btn ${cfg.align === 'flex-end' ? 'pd-btn-active' : ''}" style="font-size:10px;padding:5px 0;" onclick="updateSlideLayout('align', 'flex-end')">KANAN</button>
+          <label class="pd-field-label">Padding Kiri/Kanan Frame: ${cfg.padX || OUTER_PAD}px</label>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+            ${[40, 64, 80, 96].map(p => `<button class="pd-btn ${(cfg.padX || OUTER_PAD) === p ? 'pd-btn-active' : ''}" style="font-size:10px;padding:4px 0;" onclick="updateSlideLayout('padX', ${p})">${p}</button>`).join('')}
           </div>
         </div>
         <div>
-          <label class="pd-field-label">Distribusi Vertikal (Sumbu Y)</label>
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
-            <button class="pd-btn ${cfg.justify === 'flex-start' ? 'pd-btn-active' : ''}" style="font-size:9px;padding:5px 0;" onclick="updateSlideLayout('justify', 'flex-start')">ATAS</button>
-            <button class="pd-btn ${cfg.justify === 'center' ? 'pd-btn-active' : ''}" style="font-size:9px;padding:5px 0;" onclick="updateSlideLayout('justify', 'center')">TENGAH Y</button>
-            <button class="pd-btn ${cfg.justify === 'flex-end' ? 'pd-btn-active' : ''}" style="font-size:9px;padding:5px 0;" onclick="updateSlideLayout('justify', 'flex-end')">BAWAH</button>
-            <button class="pd-btn ${cfg.justify === 'space-between' ? 'pd-btn-active' : ''}" style="font-size:9px;padding:5px 0;" onclick="updateSlideLayout('justify', 'space-between')">PENUH</button>
+          <label class="pd-field-label">Matriks Perataan Figma (X & Y)</label>
+          <div class="pd-figma-matrix">
+            ${['flex-start', 'center', 'flex-end'].map(jy =>
+              ['flex-start', 'center', 'flex-end'].map(ax => {
+                const act = cfg.align === ax && cfg.justify === jy;
+                return `<button type="button" class="pd-figma-dot ${act ? 'is-active' : ''}" title="X:${ax} Y:${jy}" onclick="setSlideAlignXY('${ax}', '${jy}')"></button>`;
+              }).join('')
+            ).join('')}
           </div>
+          <button class="pd-btn ${cfg.justify === 'space-between' ? 'pd-btn-active' : ''}" style="width:100%;margin-top:6px;font-size:10px;padding:5px 0;" onclick="updateSlideLayout('justify', '${cfg.justify === 'space-between' ? 'flex-start' : 'space-between'}')">AUTO SPACE (PENUH VERTIKAL)</button>
         </div>
-        <button class="pd-btn pd-btn-primary" style="width:100%;" onclick="centerSlideLayoutXY()">⌖ TENGAH X & Y SEKALIGUS</button>
         <div>
           <label class="pd-field-label">Tema Latar</label>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
@@ -3679,9 +3740,20 @@ function render() {
         ` : ''}
 
         <!-- CENTER CANVAS: HORIZONTAL STRIP (DESKTOP) / SINGLE FOCUSED SLIDE (MOBILE) -->
-        <main id="pd-center-strip" class="pd-center-strip">
+        <main id="pd-center-strip" class="pd-center-strip ${state.canvasTool === 'hand' || state.spacePanning ? 'is-hand' : ''}" onmousedown="startCanvasPan(event)">
           ${renderCenterStripHTML()}
         </main>
+
+        ${!isMobileViewport() || state.mobileTab === 'canvas' ? `
+          <div class="pd-figma-hud" aria-label="Alat Kanvas Figma">
+            <button class="pd-btn ${state.canvasTool === 'select' ? 'pd-btn-active' : ''}" onclick="state.canvasTool='select';render();" title="Select Tool (V)">[V] SELECT</button>
+            <button class="pd-btn ${state.canvasTool === 'hand' ? 'pd-btn-active' : ''}" onclick="state.canvasTool='hand';render();" title="Hand / Pan Tool (H atau tahan Space)">[H] HAND</button>
+            <span style="width:1px;height:18px;background:#2E2E34;"></span>
+            <button class="pd-btn" onclick="fitZoomToScreen()">FIT</button>
+            <button class="pd-btn" onclick="state.zoom=0.5;renderCenterStripOnly();">50%</button>
+            <button class="pd-btn" onclick="state.zoom=1.0;renderCenterStripOnly();">100%</button>
+          </div>
+        ` : ''}
 
         <!-- RIGHT PANEL (300px) -->
         <aside class="pd-right-panel">
@@ -3704,20 +3776,24 @@ function render() {
   if (nextRight) nextRight.scrollTop = rightST;
 }
 
-// Mouse Wheel Zoom & Shift+Wheel Pan on Horizontal Strip
+// Figma-style Canvas Pan (Wheel/Trackpad) & Ctrl+Wheel Zoom
 document.addEventListener('wheel', e => {
   const strip = document.getElementById('pd-center-strip');
   if (!strip || !strip.contains(e.target)) return;
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    const dir = e.deltaY < 0 ? 1 : -1;
+    setZoomAnchored(state.zoom + dir * 0.05);
+    return;
+  }
   if (e.shiftKey) {
     e.preventDefault();
     strip.scrollLeft += e.deltaY || e.deltaX;
     return;
   }
-  if (Math.abs(e.deltaY) > 0) {
-    e.preventDefault();
-    const dir = e.deltaY < 0 ? 1 : -1;
-    setZoomAnchored(state.zoom + dir * 0.04);
-  }
+  e.preventDefault();
+  strip.scrollLeft += e.deltaX;
+  strip.scrollTop += e.deltaY;
 }, { passive: false });
 
 // Keyboard Escape, Delete & Arrow Nudge
@@ -3739,6 +3815,23 @@ document.addEventListener('keydown', e => {
   }
   const tag = (document.activeElement?.tagName || '').toLowerCase();
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+  if (e.code === 'Space' && !state.spacePanning) {
+    e.preventDefault();
+    state.spacePanning = true;
+    const strip = document.getElementById('pd-center-strip');
+    if (strip) strip.classList.add('is-hand');
+    return;
+  }
+  if (e.key === 'v' || e.key === 'V') {
+    state.canvasTool = 'select';
+    render();
+    return;
+  }
+  if (e.key === 'h' || e.key === 'H') {
+    state.canvasTool = 'hand';
+    render();
+    return;
+  }
   if (!state.selectedElementId) return;
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
@@ -3753,6 +3846,14 @@ document.addEventListener('keydown', e => {
     if (e.key === 'ArrowUp') el.y = (el.y || 0) - step;
     if (e.key === 'ArrowDown') el.y = (el.y || 0) + step;
     renderSlideOnly(getSelectedSlide().id);
+  }
+});
+
+window.addEventListener('keyup', e => {
+  if (e.code === 'Space' && state.spacePanning) {
+    state.spacePanning = false;
+    const strip = document.getElementById('pd-center-strip');
+    if (strip && state.canvasTool !== 'hand') strip.classList.remove('is-hand');
   }
 });
 

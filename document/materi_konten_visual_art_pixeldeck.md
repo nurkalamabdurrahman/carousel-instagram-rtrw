@@ -57,11 +57,11 @@ vec2 snapUV(vec2 uv, vec2 texSize) {
 ```
 
 ### Slide 5 — CTA
-- **Judul Studio:** `PIXELDECK VISUAL LAB`
+- **Judul Studio:** `RTRW STUDIO`
 - **Genre:** `2D Pixel Art & Shader`
-- **Platform:** `Save & Share Post`
-- **Status:** `Siap Dipakai di Engine`
-- **Tombol CTA:** `FOLLOW UNTUK BEDAH VISUAL ART`
+- **Platform:** `Instagram @rtrwstudio`
+- **Status:** `Save & Share Postingan Ini`
+- **Tombol CTA:** `FOLLOW @RTRWSTUDIO`
 
 ---
 
@@ -111,11 +111,11 @@ void fragment() {
 ```
 
 ### Slide 5 — CTA
-- **Judul Studio:** `COLOR LAB STUDIO`
+- **Judul Studio:** `RTRW STUDIO`
 - **Genre:** `Visual Art & Color Theory`
-- **Platform:** `Save & Bagikan Post`
-- **Status:** `Praktikkan di Kanvas`
-- **Tombol CTA:** `FOLLOW UNTUK MATERI ART LAINNYA`
+- **Platform:** `Instagram @rtrwstudio`
+- **Status:** `Save & Share Postingan Ini`
+- **Tombol CTA:** `FOLLOW @RTRWSTUDIO`
 
 ---
 
@@ -165,8 +165,8 @@ if (COLOR.a == 0.0 && a > 0.0) {
   - `#121214` (Obsidian Ink)
 
 ### Slide 5 — CTA
-- **Judul Studio:** `SPRITE STUDIO`
+- **Judul Studio:** `RTRW STUDIO`
 - **Genre:** `2D Character & Visual Art`
-- **Platform:** `Save & Share Post`
-- **Status:** `Eksperimen di Kanvas`
-- **Tombol CTA:** `FOLLOW UNTUK BEDAH VISUAL ART`
+- **Platform:** `Instagram @rtrwstudio`
+- **Status:** `Save & Share Postingan Ini`
+- **Tombol CTA:** `FOLLOW @RTRWSTUDIO`
