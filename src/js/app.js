@@ -3586,7 +3586,16 @@ function render() {
       <!-- TOP BAR (PRD §3.A) -->
       <header class="pd-topbar">
         <div class="pd-topbar-brand">
-          <div style="background:#C8F135;color:#121214;font-family:var(--font-display);font-weight:800;font-size:15px;padding:5px 10px;border:1.5px solid #121214;box-shadow:3px 3px 0px #121214;flex-shrink:0;">PIXELDECK</div>
+          <div style="display:flex;align-items:center;gap:8px;background:#0D0D0F;padding:4px 10px 4px 5px;border:1.5px solid #2E2E34;box-shadow:3px 3px 0px #C8F135;flex-shrink:0;">
+            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true" style="display:block;flex-shrink:0;">
+              <rect width="32" height="32" fill="#121214" />
+              <rect x="1" y="1" width="30" height="30" fill="none" stroke="#C8F135" stroke-width="2" />
+              <path d="M6 8h6.5a4.5 4.5 0 0 1 0 9H9.5v7H6V8zm3.5 3v3h3a1.5 1.5 0 0 0 0-3h-3z" fill="#F7F6F2" />
+              <path d="M17 8h5a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-5V8zm3.5 3v10H22a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1.5z" fill="#C8F135" />
+              <rect x="25" y="5" width="3" height="3" fill="#FF4D2D" />
+            </svg>
+            <span style="font-family:var(--font-display);font-weight:800;font-size:14px;letter-spacing:-0.02em;color:#F7F6F2;">PIXEL<span style="color:#C8F135;">DECK</span></span>
+          </div>
           <input class="pd-input pd-topbar-title" value="${escapeHtml(state.title)}" oninput="state.title=this.value" />
           <div class="pd-mobile-quick-actions">
             <button class="pd-btn" onclick="addSlide();state.mobileMenuOpen=false;">+ SLIDE</button>
@@ -3596,19 +3605,14 @@ function render() {
         </div>
 
         <div class="pd-topbar-actions">
-          <button class="pd-btn ${state.lockStaticLayout ? 'pd-btn-active' : ''}" onclick="state.lockStaticLayout=!state.lockStaticLayout;render();" title="Kunci Layout Statis (hanya Callout yang bisa digeser) atau Buka Kunci Drag Bebas">${state.lockStaticLayout ? '🔒 STATIC' : '🔓 DRAG ALL'}</button>
-          <button class="pd-btn ${state.showSafeZone ? 'pd-btn-active' : ''}" onclick="state.showSafeZone=!state.showSafeZone;render();">SAFE-ZONE IG</button>
-          <button class="pd-btn ${state.globalPixelGrid ? 'pd-btn-active' : ''}" onclick="state.globalPixelGrid=!state.globalPixelGrid;render();">PIXEL GRID</button>
-          <div style="display:flex;align-items:center;gap:2px;flex-shrink:0;">
-            <button class="pd-btn" style="padding:6px 8px;" onclick="setZoomAnchored(state.zoom - 0.06)">-</button>
-            <span id="pd-zoom-label" style="font-family:var(--font-mono);font-size:11px;min-width:40px;text-align:center;">${Math.round(state.zoom * 100)}%</span>
-            <button class="pd-btn" style="padding:6px 8px;" onclick="setZoomAnchored(state.zoom + 0.06)">+</button>
-            <button class="pd-btn" style="padding:6px 7px;font-size:10px;" onclick="fitZoomToScreen()" title="Sesuaikan zoom dengan layar">FIT</button>
-          </div>
-          <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.showPackModal=true;render();">📚 PACK VISUAL ART</button>
-          <button class="pd-btn" onclick="state.showPaletteModal=true;render();">🎨 PALETTE</button>
+          <button class="pd-btn ${state.lockStaticLayout ? 'pd-btn-active' : ''}" onclick="state.lockStaticLayout=!state.lockStaticLayout;render();" title="Kunci Layout Statis (hanya Callout yang bisa digeser) atau Buka Kunci Drag Bebas">${state.lockStaticLayout ? 'STATIC' : 'DRAG ALL'}</button>
+          <button class="pd-btn ${state.showSafeZone ? 'pd-btn-active' : ''}" onclick="state.showSafeZone=!state.showSafeZone;render();">SAFE-ZONE</button>
+          <button class="pd-btn ${state.globalPixelGrid ? 'pd-btn-active' : ''}" onclick="state.globalPixelGrid=!state.globalPixelGrid;render();">GRID</button>
+          <span style="width:1px;height:20px;background:#2E2E34;"></span>
+          <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.showPackModal=true;render();">PACK ART</button>
+          <button class="pd-btn" onclick="state.showPaletteModal=true;render();">PALETTE</button>
           <button class="pd-btn" onclick="addSlide()">+ SLIDE</button>
-          <button class="pd-btn" onclick="downloadCurrentDeckMd()" title="Download format konten deck aktif (.md)">⬇ UNDUH .MD</button>
+          <button class="pd-btn" onclick="downloadCurrentDeckMd()" title="Download format konten deck aktif (.md)">UNDUH .MD</button>
           <button class="pd-btn pd-btn-primary" ${state.isExporting ? 'disabled' : ''} onclick="exportZip()">${state.isExporting ? 'RENDERING...' : 'EXPORT ZIP'}</button>
         </div>
       </header>
@@ -3616,23 +3620,14 @@ function render() {
       ${state.mobileMenuOpen ? `
         <div class="pd-mobile-drawer">
           <div class="pd-mobile-drawer-group">
-            <span class="pd-mobile-drawer-label">ZOOM KANVAS</span>
-            <div style="display:grid;grid-template-columns:1fr 1.2fr 1fr 1fr;gap:6px;">
-              <button class="pd-btn" onclick="setZoomAnchored(state.zoom - 0.06)">-</button>
-              <span style="display:flex;align-items:center;justify-content:center;background:#1C1C20;border:1.5px solid #2E2E34;font-family:var(--font-mono);font-size:11px;font-weight:700;">${Math.round(state.zoom * 100)}%</span>
-              <button class="pd-btn" onclick="setZoomAnchored(state.zoom + 0.06)">+</button>
-              <button class="pd-btn" onclick="fitZoomToScreen();state.mobileMenuOpen=false;render();">FIT</button>
-            </div>
-          </div>
-          <div class="pd-mobile-drawer-group">
             <span class="pd-mobile-drawer-label">ALAT KANVAS & KONTEN</span>
             <div class="pd-mobile-drawer-grid">
-              <button class="pd-btn ${state.lockStaticLayout ? 'pd-btn-active' : ''}" onclick="state.lockStaticLayout=!state.lockStaticLayout;render();">${state.lockStaticLayout ? '🔒 STATIC' : '🔓 DRAG ALL'}</button>
-              <button class="pd-btn ${state.showSafeZone ? 'pd-btn-active' : ''}" onclick="state.showSafeZone=!state.showSafeZone;render();">SAFE-ZONE IG</button>
-              <button class="pd-btn ${state.globalPixelGrid ? 'pd-btn-active' : ''}" onclick="state.globalPixelGrid=!state.globalPixelGrid;render();">PIXEL GRID</button>
-              <button class="pd-btn" onclick="state.mobileMenuOpen=false;state.showPaletteModal=true;render();">🎨 PALETTE DECK</button>
-              <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.mobileMenuOpen=false;state.showPackModal=true;render();">📚 PACK VISUAL ART</button>
-              <button class="pd-btn" onclick="state.mobileMenuOpen=false;downloadCurrentDeckMd();">⬇ UNDUH .MD</button>
+              <button class="pd-btn ${state.lockStaticLayout ? 'pd-btn-active' : ''}" onclick="state.lockStaticLayout=!state.lockStaticLayout;render();">${state.lockStaticLayout ? 'STATIC' : 'DRAG ALL'}</button>
+              <button class="pd-btn ${state.showSafeZone ? 'pd-btn-active' : ''}" onclick="state.showSafeZone=!state.showSafeZone;render();">SAFE-ZONE</button>
+              <button class="pd-btn ${state.globalPixelGrid ? 'pd-btn-active' : ''}" onclick="state.globalPixelGrid=!state.globalPixelGrid;render();">GRID</button>
+              <button class="pd-btn" onclick="state.mobileMenuOpen=false;state.showPaletteModal=true;render();">PALETTE</button>
+              <button class="pd-btn" style="border-color:#C8F135;color:#C8F135;" onclick="state.mobileMenuOpen=false;state.showPackModal=true;render();">PACK ART</button>
+              <button class="pd-btn" onclick="state.mobileMenuOpen=false;downloadCurrentDeckMd();">UNDUH .MD</button>
             </div>
           </div>
         </div>
@@ -3749,6 +3744,9 @@ function render() {
             <button class="pd-btn ${state.canvasTool === 'select' ? 'pd-btn-active' : ''}" onclick="state.canvasTool='select';render();" title="Select Tool (V)">[V] SELECT</button>
             <button class="pd-btn ${state.canvasTool === 'hand' ? 'pd-btn-active' : ''}" onclick="state.canvasTool='hand';render();" title="Hand / Pan Tool (H atau tahan Space)">[H] HAND</button>
             <span style="width:1px;height:18px;background:#2E2E34;"></span>
+            <button class="pd-btn" onclick="setZoomAnchored(state.zoom - 0.06)">-</button>
+            <span id="pd-zoom-label" style="font-family:var(--font-mono);font-size:10px;font-weight:700;min-width:38px;text-align:center;color:#F7F6F2;">${Math.round(state.zoom * 100)}%</span>
+            <button class="pd-btn" onclick="setZoomAnchored(state.zoom + 0.06)">+</button>
             <button class="pd-btn" onclick="fitZoomToScreen()">FIT</button>
             <button class="pd-btn" onclick="state.zoom=0.5;renderCenterStripOnly();">50%</button>
             <button class="pd-btn" onclick="state.zoom=1.0;renderCenterStripOnly();">100%</button>
